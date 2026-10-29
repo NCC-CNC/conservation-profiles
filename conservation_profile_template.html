@@ -40,7 +40,7 @@
 
   /* LEFT green panel (the landscape) */
   .panel-left{width:424px;flex-shrink:0;background:var(--deep-green);color:#fff;
-    padding:24px 36px;display:flex;flex-direction:column;gap:14px;}
+    padding:24px 36px;display:flex;flex-direction:column;gap:12px;}
   .logo{width:172px;height:46px;object-fit:contain;object-position:left center;}
   .eyebrow{font-size:11px;letter-spacing:.18em;text-transform:uppercase;}
   .panel-left .eyebrow{color:#b7e08a;}
@@ -63,10 +63,11 @@
   .legend strong{margin-left:auto;}
   .press-title{font-size:12px;font-weight:700;letter-spacing:.04em;margin-bottom:8px;}
   .panel-left .press-title{color:#cfe3c2;}
-  .press-list{display:flex;flex-direction:column;gap:7px;}
+  .press-list{display:flex;flex-direction:column;gap:6px;}
+  .press-note{margin-top:8px;font-size:11px;font-style:italic;color:#cfe3c2;}
 
   /* RIGHT white panel (the project) */
-  .panel-right{flex:1;padding:24px 40px;display:flex;flex-direction:column;gap:14px;}
+  .panel-right{flex:1;padding:24px 40px;display:flex;flex-direction:column;gap:12px;}
   .doc-head{display:flex;align-items:flex-start;justify-content:space-between;}
   .doc-title{font-family:var(--serif);font-size:25px;font-weight:600;line-height:1;}
   .meta{display:flex;gap:16px;margin-top:6px;font-size:12px;}
@@ -80,8 +81,8 @@
   .hdr-band > *{width:100%;}
   .band-head{border-top:2px solid var(--line);padding-top:12px;min-height:78px;}
   .panel-left .band-head{border-top-color:rgba(255,255,255,.28);}
-  .stats-band{min-height:224px;}
-  .intact-band{height:116px;flex:none;display:flex;align-items:stretch;}
+  .stats-band{min-height:204px;}
+  .intact-band{height:112px;flex:none;display:flex;align-items:stretch;}
   .intact-band > *{width:100%;box-sizing:border-box;}
   .intact-band-dup{}
   .panel-right .eyebrow{color:var(--vibrant-green);}
@@ -93,12 +94,19 @@
   .tile .val .unit{font-size:14px;color:var(--gray);font-family:var(--sans);}
   .intact-card{display:flex;align-items:center;gap:20px;border:1px solid var(--line);border-radius:8px;padding:14px 18px;}
   .fill{flex:1;}
-  .foot{margin-top:auto;padding-top:10px;font-size:10px;color:var(--gray);}
+  .foot{margin-top:auto;padding-top:8px;font-size:10px;color:var(--gray);}
   .wm-ribbon{position:absolute;top:38px;right:-72px;width:280px;transform:rotate(45deg);z-index:20;
     background:var(--yellow);color:#4a3a00;text-align:center;font-family:var(--sans);font-weight:800;
     font-size:16px;letter-spacing:.2em;padding:9px 0;box-shadow:0 3px 12px rgba(0,0,0,.22);pointer-events:none;}
   .foot-dark{color:#9dc47f;}
 
+  /* Shared header: fixed-height zones keep the rules under the logo / project name and the start of the stats at the same y on every page */
+  .zone-top{height:76px;flex:none;display:flex;}
+  .zone-main{height:84px;flex:none;display:flex;flex-direction:column;min-height:0;}
+  .fit-box{flex:1;min-height:0;overflow:hidden;}
+  .fit-box > *{margin:0;line-height:1.12;}
+  .zrow{display:grid;grid-template-columns:150px 1fr;gap:12px;font-size:13px;}
+  .zrow .k{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--gray);padding-top:2px;}
   @media print{
     @page{size:11in 8.5in;margin:0;}
     body{background:#fff;}
@@ -122,8 +130,8 @@ const REPORT_DATA =
 /* >>> BEGIN_REPORT_DATA (pipeline replaces this object) <<< */
 {
   projectName: "Diamond 7",
-  ecoregion:   "Western Alberta Upland",
-  ecozone:     "Boreal Plain",
+  ecoregion:   "Western Alberta Upland",   // shown as "Overlapping ecoregion(s)" on page 1; one line (about 65 characters at full size, about 85 at the smallest)
+  ecozone:     "Boreal Plain",              // shown as "Overlapping ecozone(s)" on page 1 (up to ~100 characters)
   assessmentTitle: "Western Alberta Upland",
   logoUrl: "NCC_Wordmark_E_Logo_KO.png",   // reverse/KO wordmark, path relative to this HTML
   generatedDate: "",                        // leave "" to auto-fill with today, or pass e.g. "July 14, 2026"
@@ -305,16 +313,45 @@ function speciesProjCards(SP){
       </div>`;
 }
 
+// Shrink text until it fits its fixed-height box (long landscape / project / ecozone names)
+function fitText(root){
+  (root || document).querySelectorAll('.fit-box').forEach(box => {
+    const el = box.firstElementChild; if(!el) return;
+    let fs = parseFloat(box.dataset.max); const min = parseFloat(box.dataset.min);
+    el.style.fontSize = fs + 'px';
+    const tooBig = () => box.dataset.nowrap ? box.scrollWidth > box.clientWidth + 1 : el.offsetHeight + 4 > box.clientHeight;
+    while (tooBig() && fs > min){ fs -= 0.5; el.style.fontSize = fs + 'px'; }
+  });
+}
+// Header used on every page: left = logo + landscape name, right = project name + overlapping ecozone(s)
+function hdrLeft(D, compact){
+  const rule = `<div class="band-head" style="min-height:0;"><div class="eyebrow">Landscape resiliency assessment</div></div>`;
+  return `<div class="zone-top" style="align-items:center;"><img class="logo" src="${esc(D.logoUrl)}" alt="Nature Conservancy of Canada" onerror="this.style.display='none'"></div>
+      ${compact ? rule : `<div class="band-head zone-main">
+        <div class="eyebrow">Landscape resiliency assessment</div>
+        <div class="fit-box" data-max="27" data-min="14" style="margin-top:4px;"><h1 style="font-size:27px;">${esc(D.assessmentTitle)}</h1></div>
+      </div>`}`;
+}
+function hdrRight(D, compact){
+  const rule = `<div class="band-head" style="min-height:0;"><div class="eyebrow">The project</div></div>`;
+  return `<div class="zone-top" style="flex-direction:column;">
+        <div style="font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gray);font-weight:600;margin-bottom:4px;">Conservation Profile</div>
+        <div class="fit-box" data-max="28" data-min="13" style="padding-right:80px;"><div style="font-family:var(--serif);font-weight:600;color:var(--deep-green);font-size:28px;">${esc(D.projectName)}</div></div>
+      </div>
+      ${compact ? rule : `<div class="band-head zone-main">
+        <div class="eyebrow">The project</div>
+        <div style="margin-top:8px;flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;">
+          <div class="zrow" style="flex:none;"><span class="k">Overlapping ecoregion(s)</span><div class="fit-box" data-max="13" data-min="10" data-nowrap="1" style="flex:none;"><b style="font-weight:600;font-size:13px;white-space:nowrap;">${esc(D.ecoregion)}</b></div></div>
+          <div class="zrow" style="flex:1;min-height:0;"><span class="k">Overlapping ecozone(s)</span><div class="fit-box" data-max="13" data-min="10"><b style="font-weight:600;font-size:13px;">${esc(D.ecozone)}</b></div></div>
+        </div>
+      </div>`}`;
+}
 function render(D){
   const E = D.ecoregionData, P = D.projectData;
 
   const left = `
     <div class="panel-left">
-      <div class="hdr-band"><img class="logo" src="${esc(D.logoUrl)}" alt="Nature Conservancy of Canada" onerror="this.style.display='none'"></div>
-      <div class="band-head">
-        <div class="eyebrow">Landscape resiliency assessment</div>
-        <h1>${esc(D.assessmentTitle)}</h1>
-      </div>
+      ${hdrLeft(D)}
       <div class="stats-band"><div class="kpi-row">${statTilesLite(E.stats)}</div>${speciesEcoCards(D.species)}</div>
       <div class="intact-band"><div class="donut-wrap" style="border:1px solid rgba(255,255,255,.28);border-radius:8px;padding:14px 18px;align-items:center;">
         ${donut('var(--light-green)','rgba(255,255,255,.18)',E.intactPct,'#fff','var(--deep-green)','#b7e08a')}
@@ -325,29 +362,17 @@ function render(D){
         </div>
       </div></div>
       <div style="flex:1;">
-        <div class="press-title">Pressures — % of landscape</div>
+        <div class="press-title">Pressures — % of landscape*</div>
         <div class="press-list">
           ${pressureRows(E.pressures,{barColor:'var(--light-green)',track:'rgba(255,255,255,.14)',dark:true,valueHtml:p=>`${fx(p.pct)}%`})}
         </div>
+        <div class="press-note">*Pressures can overlap so sums may not match modified %</div>
       </div>
     </div>`;
 
   const right = `
     <div class="panel-right">
-      <div class="hdr-band"><div class="doc-head">
-        <div>
-          <div class="doc-title">Conservation Profile</div>
-          <div class="meta">
-            <span><span class="k">Ecoregion&nbsp;</span><strong>${esc(D.ecoregion)}</strong></span>
-            <span><span class="k">Ecozone&nbsp;</span><strong>${esc(D.ecozone)}</strong></span>
-          </div>
-        </div>
-        <div class="proj-tag"><div class="k">Project</div><div class="v">${esc(D.projectName)}</div></div>
-      </div></div>
-      <div class="band-head">
-        <div class="eyebrow">The project</div>
-        <h2>What ${esc(D.projectName)} offers</h2>
-      </div>
+      ${hdrRight(D)}
       <div class="stats-band"><div class="tile-grid">${statTiles(P.stats)}</div>${speciesProjCards(D.species)}</div>
       <div class="intact-band"><div class="intact-card">
         ${donut('var(--vibrant-green)','#d3d6cd',P.intactPct,'var(--vibrant-green)','#fff','var(--gray)')}
@@ -358,7 +383,7 @@ function render(D){
         </div>
       </div></div>
       <div style="flex:1;">
-        <div class="press-title">Project pressures — ha &amp; % of project</div>
+        <div class="press-title">Project pressures — ha &amp; % of project*</div>
         <div class="press-list">
           ${pressureRows(P.pressures,{barColor:'var(--vibrant-green)',track:'#eceae2',dark:false,valueHtml:p=>`<strong style="color:var(--ink)">${nf(p.ha)} ha</strong> · ${fx(p.pct)}%`})}
         </div>
@@ -375,7 +400,7 @@ render(REPORT_DATA);
 
 /* ===== Habitat page (page 2) ===== */
 function habRow(o){
-  return `<div style="background:#F4F6F1;border:1px solid var(--line);border-radius:8px;padding:8px 13px;margin-bottom:7px;">
+  return `<div style="background:#F4F6F1;border:1px solid var(--line);border-radius:8px;padding:7px 13px;margin-bottom:5px;">
     <div style="font-family:var(--serif);font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:6px;">${esc(o.name)}</div>
     <div style="display:flex;gap:12px;">
       <div style="flex:1;"><div style="font-family:var(--serif);font-size:18px;font-weight:700;color:var(--vibrant-green);line-height:1;">${o.value}</div><div style="font-size:9px;color:var(--gray);margin-top:4px;">${o.label}</div></div>
@@ -385,7 +410,7 @@ function habRow(o){
 }
 
 function habRowEco(o){
-  return `<div style="background:rgba(255,255,255,.09);border-radius:8px;padding:8px 13px;margin-bottom:7px;">
+  return `<div style="background:rgba(255,255,255,.09);border-radius:8px;padding:7px 13px;margin-bottom:5px;">
     <div style="font-family:var(--serif);font-size:12.5px;font-weight:700;color:#fff;margin-bottom:6px;">${esc(o.name)}</div>
     <div style="display:flex;gap:12px;">
       <div style="flex:1;"><div style="font-family:var(--serif);font-size:18px;font-weight:700;color:#fff;line-height:1;">${o.coverValue}</div><div style="font-size:9px;color:#cfe3c2;margin-top:4px;">${o.coverLabel}</div></div>
@@ -404,14 +429,13 @@ function renderHabitat(D){
   const maxEkm   = Math.max(1, ...L.map(h=>h.ecoregionKm));
   const maxHa    = Math.max(1, ...A.map(h=>h.projectHa));
   const maxPkm   = Math.max(1, ...L.map(h=>h.projectKm));
-  const areaH = A.length * 72;   // shared block heights so linear groups line up L↔R
-  const linH  = L.length * 72;
+  const areaH = A.length * 66;   // shared block heights so linear groups line up L↔R
+  const linH  = L.length * 66;
   const P0 = D.projectData;
 
   const left = `
     <div class="panel-left">
-      <div class="hdr-band"><img class="logo" src="${esc(D.logoUrl)}" alt="Nature Conservancy of Canada" onerror="this.style.display='none'"></div>
-      <div class="band-head"><div class="eyebrow">Landscape resiliency assessment</div></div>
+      ${hdrLeft(D, true)}
       <div>
         <div class="press-title">Area habitats</div>
         <div style="min-height:${areaH}px;">${A.map(h=>habRowEco({name:h.name, coverValue:`${fx(h.coverPct)}%`, coverLabel:'of landscape', protectedPct:h.protectedPct, wtwPct:h.wtwPct})).join('')}</div>
@@ -422,17 +446,7 @@ function renderHabitat(D){
 
   const right = `
     <div class="panel-right">
-      <div class="hdr-band"><div class="doc-head">
-        <div>
-          <div class="doc-title">Conservation Profile</div>
-          <div class="meta">
-            <span><span class="k">Ecoregion&nbsp;</span><strong>${esc(D.ecoregion)}</strong></span>
-            <span><span class="k">Ecozone&nbsp;</span><strong>${esc(D.ecozone)}</strong></span>
-          </div>
-        </div>
-        <div class="proj-tag"><div class="k">Project</div><div class="v">${esc(D.projectName)}</div></div>
-      </div></div>
-      <div class="band-head"><div class="eyebrow">The project</div></div>
+      ${hdrRight(D, true)}
       <div>
         <div class="press-title" style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;"><span>Area (ha)</span><span style="font-size:11px;font-style:italic;font-weight:400;color:var(--gray);letter-spacing:0;text-transform:none;">*habitats overlap so total % may exceed 100</span></div>
         <div style="min-height:${areaH}px;">${A.map(h=>habRow({name:h.name, value:`${nf(Math.round(h.projectHa))} ha`, label:'in project', pct:`${fx(h.projectPct)}%`})).join('')}</div>
@@ -443,7 +457,6 @@ function renderHabitat(D){
     </div>`;
 
   document.getElementById('page2').innerHTML = left + right;
-  document.querySelectorAll('#page2 .panel-left, #page2 .panel-right').forEach(el=>{el.style.gap='12px';});
   if(D.prototype){ document.querySelectorAll('.page').forEach(pg=>{ if(!pg.querySelector('.wm-ribbon')){ const r=document.createElement('div'); r.className='wm-ribbon'; r.textContent='PROTOTYPE'; pg.appendChild(r); } }); }
 }
 renderHabitat(REPORT_DATA);
@@ -455,26 +468,13 @@ function renderOther(D){
 
   const left = `
     <div class="panel-left">
-      <div class="hdr-band"><img class="logo" src="${esc(D.logoUrl)}" alt="Nature Conservancy of Canada" onerror="this.style.display='none'"></div>
-      <div class="band-head"><div class="eyebrow">Landscape resiliency assessment</div></div>
+      ${hdrLeft(D, true)}
     </div>`;
 
   const right = `
     <div class="panel-right">
-      <div class="hdr-band"><div class="doc-head">
-        <div>
-          <div class="doc-title">Conservation Profile</div>
-          <div class="meta">
-            <span><span class="k">Ecoregion&nbsp;</span><strong>${esc(D.ecoregion)}</strong></span>
-            <span><span class="k">Ecozone&nbsp;</span><strong>${esc(D.ecozone)}</strong></span>
-          </div>
-        </div>
-        <div class="proj-tag"><div class="k">Project</div><div class="v">${esc(D.projectName)}</div></div>
-      </div></div>
-      <div class="band-head">
-        <div class="eyebrow">The project</div>
-        <h2>Additional metrics</h2>
-      </div>
+      ${hdrRight(D, true)}
+      <div class="press-title">Additional metrics</div>
       <div class="tile-grid">
         ${O.map(o=>`
           <div class="tile" style="flex:1 1 calc(33% - 10px);min-width:0;">
@@ -499,6 +499,8 @@ function renderOther(D){
   if(D.prototype){ document.querySelectorAll('.page').forEach(pg=>{ if(!pg.querySelector('.wm-ribbon')){ const r=document.createElement('div'); r.className='wm-ribbon'; r.textContent='PROTOTYPE'; pg.appendChild(r); } }); }
 }
 renderOther(REPORT_DATA);
+fitText(document);
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(()=>{ fitText(document); fitValues(document); });
 </script>
 </body>
 </html>

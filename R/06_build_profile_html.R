@@ -83,11 +83,17 @@ build_profile_html_pdf <- function(cp_tabs, output_path,
     })
   } else list()
 
+  # The template's ecozone and ecoregion header rows fit about 85 characters
+  # (one line at the smallest font). A single name always fits; a project
+  # overlapping several gets a " / "-joined list that may not, so show
+  # "Multiple" instead. Checked separately for each row. Full names stay in the Excel.
+  header_name <- function(x, max_chars = 85) if (nchar(x) > max_chars) "Multiple" else x
+
   report_data <- list(
     prototype       = prototype,
     projectName     = hdr$Project_name,
-    ecoregion       = hdr$REGION_NAM,
-    ecozone         = hdr$ZONE_NAME,
+    ecozone         = header_name(hdr$ZONE_NAME),
+    ecoregion       = header_name(hdr$REGION_NAM),
     assessmentTitle = hdr$landscape_name,
     logoUrl         = logo_url,
     generatedDate   = paste0(months(Sys.Date()), " ", as.integer(format(Sys.Date(), "%d")), ", ", format(Sys.Date(), "%Y")),
