@@ -4,3 +4,5 @@
 .Ruserdata
 setup.toml
 package_source_data.R
+# ERAPs SharePoint report-card links hold internal URLs -- never commit
+sharepoint_links_*.csv
