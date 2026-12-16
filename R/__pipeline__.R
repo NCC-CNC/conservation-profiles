@@ -47,7 +47,7 @@ output_name <- project_name
 if (is_custom) {
   landscape_label <- custom_landscape$landscape_name
   if (is.null(landscape_label) || !nzchar(landscape_label))
-    landscape_label <- sub("_reprojected$", "", tools::file_path_sans_ext(basename(custom_landscape$landscape_path)))
+    landscape_label <- tools::file_path_sans_ext(basename(custom_landscape$landscape_source_path))
   output_name <- paste0(project_name, "_x_", gsub(" ", "_", landscape_label))
 }
 output_name <- gsub('[\\\\/:*?"<>|]', "", output_name) # strip characters Windows doesn't allow in filenames

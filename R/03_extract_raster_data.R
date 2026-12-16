@@ -3,16 +3,16 @@
 
 source(file.path(CODE_DIR, "R/fct_read_feature.R"))
 source(file.path(CODE_DIR, "R/fct_read_raster.R"))
+source(file.path(CODE_DIR, "R/fct_intersect_raster_value.R"))
 
+# Single-boundary wrapper around ERAPs' intersect_raster_values() (#15), so a
+# project or custom landscape is measured exactly as ERAPs measures each
+# landscape. Every row of boundary_sf is treated as one boundary. A zero-row
+# boundary_sf (e.g. no protected area in the landscape) returns 0.
 intersect_raster_value <- function(rast_path, boundary_sf) {
-  r <- read_raster(rast_path)
-  vals <- exactextractr::exact_extract(
-    x = r,
-    y = boundary_sf,
-    fun = "sum",
-    coverage_area = TRUE
-  )
-  round(sum(vals, na.rm = TRUE) / 10000, 4) # m² to ha
+  if (nrow(boundary_sf) == 0) return(0)
+  boundary_sf$landscape_id <- "boundary"
+  sum(intersect_raster_values(rast_path, boundary_sf, "landscape_id"))
 }
 
 raster_intersect <- function(raster_names, raster_paths, project_path){

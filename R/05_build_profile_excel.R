@@ -119,9 +119,9 @@ combine_erap_rows <- function(rows) {
 build_profile_tab <- function(project_data, erap_path, identifier_col, landscape_id, species_df, species_summary_df, other_df = NULL, geoms = NULL, cfg = NULL, toml_path = "setup.toml"){
 
   # cfg should be the pipeline's already-prepared config (input$data from
-  # setup()) so custom_landscape$landscape_path reflects reproject_project_path()'s
-  # on-the-fly reprojection -- a fresh parseTOML() here would silently fall
-  # back to the original (possibly wrong-CRS) path.
+  # setup()) so custom_landscape$landscape_path points at prepare_boundaries()'s
+  # dissolved, reprojected copy -- a fresh parseTOML() here would silently fall
+  # back to the original (possibly wrong-CRS, undissolved) path.
   if (is.null(cfg)) cfg <- RcppTOML::parseTOML(toml_path)
   custom <- cfg$custom_landscape
 

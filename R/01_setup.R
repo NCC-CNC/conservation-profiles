@@ -12,7 +12,7 @@
 
 source(file.path(CODE_DIR, "R/fct_get_landscape_id.R"))
 source(file.path(CODE_DIR, "R/fct_ecozone_lookup.R"))
-source(file.path(CODE_DIR, "R/fct_reproject_project_path.R"))
+source(file.path(CODE_DIR, "R/fct_prepare_boundaries.R"))
 
 setup <- function(toml_path = "setup.toml") {
   required_pkgs <- c(
@@ -52,7 +52,8 @@ setup <- function(toml_path = "setup.toml") {
   cfg$custom_landscape <- c(cfg$custom_landscape, cfg$custom_landscape_data)
   cfg$custom_landscape_data <- NULL
 
-  cfg <- reproject_project_path(cfg)
+  # dissolve + reproject the project/custom boundaries into the scratch gdb (#15)
+  cfg <- prepare_boundaries(cfg)
 
   return(list(data = cfg))
 }

@@ -53,7 +53,7 @@ Everything else (`[paths]`, `[habitat_raster]`, `[pressures_raster]`, `[habitat_
 
 Driven by `R/__pipeline__.R`, in order:
 
-1. **01 Setup** (`R/01_setup.R`) — installs any missing R packages, reads `setup.toml`, reprojects `project_path` (and a custom `landscape_path`, if set) to match the reference data's projection if needed.
+1. **01 Setup** (`R/01_setup.R`) — installs any missing R packages, reads `setup.toml`, and prepares `project_path` (and a custom `landscape_path`, if set): each is copied into the run's temporary scratch geodatabase, reprojected to match the reference data, and dissolved to a single feature. Your source data is never modified.
 2. **Landscape setup** (`R/fct_landscape_setup.R`) — resolves which of the three reference-landscape modes above is in effect.
 3. **02 Vector extractions** (`R/02_extract_vector_data.R`) — intersects the project against habitat vector layers (grassland, wetland, lakes, rivers, shoreline) via arcpy (through `reticulate`).
 4. **03 Raster extractions** (`R/03_extract_raster_data.R`) — intersects the project against habitat/pressure/WTW rasters.
