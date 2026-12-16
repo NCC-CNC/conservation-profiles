@@ -10,7 +10,7 @@
 # copy the whole folder to Z: for other users. Re-run after every ERAPs run.
 #
 # Output layout (setup_template.toml paths assume this):
-#   erap_v2_data.gdb/   all vector layers, original layer names kept
+#   erap_v2_data.gdb/   all vector layers + the carbon raster, original names kept
 #   rasters/            forest + human modification (pressure) rasters
 #   species/            species tiffs + WTW_NAT_SPECIES_METADATA_project.xlsx
 #   tables/             ERAPs attribute, species, territory and SharePoint link CSVs
@@ -24,6 +24,10 @@
 erap_repo_dir <- "C:/Users/marc.edwards/Documents/Github/erap-deer-code"
 erap_dir      <- "C:/Users/marc.edwards/Documents/PROJECTS/ERAPs_v2"
 output_dir    <- "C:/Data/Conservation_Profiles_data_v02"
+
+# Not an ERAPs input, but conservation profiles report it ([other_raster]), so
+# it's gathered here too to keep all reference data in one folder
+carbon_path   <- "C:/Users/marc.edwards/Documents/gisdata/carbon/carbon.gdb/total_abovebelow_c_aligned_crop_resample100m"
 
 # ---- setup -------------------------------------------------------------------
 arcgis_cfg <- RcppTOML::parseTOML("arcgis_config.toml")
@@ -64,6 +68,19 @@ copy_layer <- function(item, src) {
   n_dest <- as.integer(arcpy$management$GetCount(dest)$getOutput(0L))
   if (n_src != n_dest) stop("Feature count mismatch for ", layer, ": ", n_src, " vs ", n_dest)
   add_to_manifest(item, "feature class", src, dest, paste(n_dest, "features"))
+}
+
+# Raster stored inside a gdb, copied into the output gdb under the same name.
+# Checks the copy has the same dimensions and cell size as the source.
+copy_gdb_raster <- function(item, src) {
+  layer <- basename(src)
+  dest  <- file.path(out_gdb, layer)
+  cat("Copying raster:", layer, "\n")
+  arcpy$management$Copy(src, dest)
+  shape <- function(p) { d <- arcpy$Describe(p); c(d$width, d$height, d$meanCellWidth, d$meanCellHeight) }
+  if (!identical(shape(src), shape(dest))) stop("Raster dimensions mismatch for ", layer)
+  s <- shape(dest)
+  add_to_manifest(item, "gdb raster", src, dest, paste0(s[1], " x ", s[2], " cells, ", s[3], " m"))
 }
 
 # Single file (plus a .tif's sidecar files, e.g. .tif.aux.xml / .ovr) into a
@@ -125,6 +142,7 @@ for (type in names(erap_cfg)) {
 # ---- rasters -----------------------------------------------------------------------
 for (key in names(eco$habitat_raster))   copy_file(key, eco$habitat_raster[[key]],   "rasters")
 for (key in names(eco$pressures_raster)) copy_file(key, eco$pressures_raster[[key]], "rasters")
+copy_gdb_raster("carbon_storage", carbon_path)
 
 # ---- species -----------------------------------------------------------------------
 copy_dir("species_dir",            eco$species$species_dir,           "species")
