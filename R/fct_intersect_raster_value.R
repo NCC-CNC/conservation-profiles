@@ -1,8 +1,8 @@
 # conservation-profiles copy of erap-deer-code's R/fct_intersect_raster_value.R
-# (erap-deer-code v0.2), ported for issue #15. Unchanged apart from the
-# source() path, which uses CODE_DIR here, and an empty-result fix in
-# lookup_or_zero() (marked below) -- keep it in step with ERAPs so both repos
-# calculate raster areas identically.
+# (erap-deer-code v0.2, plus the lookup_or_zero() fix from erap-deer-code#48),
+# ported for issue #15. Unchanged apart from the source() path, which uses
+# CODE_DIR here -- keep it in step with ERAPs so both repos calculate raster
+# areas identically.
 
 source(file.path(CODE_DIR, "R/fct_read_raster.R"))
 
@@ -49,9 +49,8 @@ intersect_raster_values <- function(rast_path, boundary_sf, id_col) {
 # instead of repeated at each call site.
 lookup_or_zero <- function(values, ids) {
   values <- unlist(values)
-  # an empty dict (no overlap with any landscape) unlists to NULL, which would
-  # otherwise return numeric(0) instead of 0 -- conservation-profiles fix, not
-  # yet in ERAPs
+  # An empty dict (no overlap with any landscape) unlists to NULL, which
+  # would otherwise return numeric(0) instead of 0s. See ERAPs #48.
   if (is.null(values)) return(rep(0, length(ids)))
   out <- unname(values[ids])
   out[is.na(out)] <- 0
