@@ -70,7 +70,7 @@ load_species_meta <- function(species_metadata_path) {
 # identically to the ecoregion-CSV path. Takes a pre-built r_stack (see
 # build_species_stack()) so build_species_tab() only loads the species raster
 # stack once per pipeline run, not once per boundary.
-build_landscape_species_tab <- function(r_stack, custom_landscape, geoms) {
+build_landscape_species_tab <- function(r_stack, custom_landscape, geoms, species_metadata_path) {
 
   print("building landscape species table")
 
@@ -86,7 +86,7 @@ build_landscape_species_tab <- function(r_stack, custom_landscape, geoms) {
     dplyr::filter(Landscape_Total_km2 > 0) |>
     tidyr::replace_na(list(Landscape_Protected_km2 = 0))
 
-  species_meta <- load_species_meta(custom_landscape$species_metadata_path)
+  species_meta <- load_species_meta(species_metadata_path)
 
   dplyr::inner_join(species_meta, df, by = "File") |>
     dplyr::mutate(
@@ -129,7 +129,11 @@ species_intersect <- function(r_stack, project_path) {
   return(sp_df)
 }
 
-build_species_tab <- function(species_dir, project_path, landscape_species_path = NULL, custom_landscape = NULL, geoms = NULL){
+# landscape_species_path is the ERAPs species table for the landscape type
+# (one row per species per landscape_id); landscape_ids selects the
+# landscape(s) being compared against. Not used for custom landscapes, which
+# instead need custom_landscape, geoms and species_metadata_path.
+build_species_tab <- function(species_dir, project_path, landscape_species_path = NULL, landscape_ids = NULL, custom_landscape = NULL, geoms = NULL, species_metadata_path = NULL){
 
   # built once and shared below -- loading the (1000+ file) species stack
   # twice per run would double an already-slow step
@@ -140,27 +144,20 @@ build_species_tab <- function(species_dir, project_path, landscape_species_path 
 
   if (!is.null(custom_landscape)) {
 
-    landscape_df <- build_landscape_species_tab(r_stack, custom_landscape, geoms)
+    landscape_df <- build_landscape_species_tab(r_stack, custom_landscape, geoms, species_metadata_path)
 
   } else {
 
-    # read one or more ecoregion species CSVs
-    landscape_df <- do.call(rbind, lapply(landscape_species_path, read.csv)) |>
-      dplyr::rename(
-        Landscape_Total_km2           = Ecoregion_Total_km2,
-        Landscape_Goal_km2            = Ecoregion_Goal_km2,
-        Landscape_Protected_km2       = Ecoregion_Protected_km2,
-        Landscape_Protection_Gap_km2  = Ecoregion_Protection_Gap_km2,
-        Pct_Canada_range_in_landscape = Pct_Canada_range_in_ecoregion
-      )
+    # the ERAPs species rows for the landscape(s) being compared against
+    landscape_df <- readr::read_csv(landscape_species_path, show_col_types = FALSE) |>
+      dplyr::filter(landscape_id %in% landscape_ids)
 
     # combine duplicate species (same File across multiple ecoregions)
-    if (length(landscape_species_path) > 1) {
+    if (length(landscape_ids) > 1) {
       landscape_df <- landscape_df |>
         dplyr::group_by(File) |>
         dplyr::summarise(
-          Ecozone                   = paste(unique(Ecozone),   collapse = " / "),
-          Ecoregion                 = paste(unique(Ecoregion), collapse = " / "),
+          landscape_id              = paste(unique(landscape_id), collapse = " / "),
           Source                    = dplyr::first(Source),
           Theme                     = dplyr::first(Theme),
           Sci_Name                  = dplyr::first(Sci_Name),
@@ -168,6 +165,7 @@ build_species_tab <- function(species_dir, project_path, landscape_species_path 
           Threat                    = dplyr::first(Threat),
           Canada_Total_km2          = dplyr::first(Canada_Total_km2),
           Canada_Protected_km2      = dplyr::first(Canada_Protected_km2),
+          Canada_Pct_Protected      = dplyr::first(Canada_Pct_Protected),
           Canada_Pct_Goal           = dplyr::first(Canada_Pct_Goal),
           Canada_km2_Goal           = dplyr::first(Canada_km2_Goal),
           Canada_Protection_Gap_km2 = dplyr::first(Canada_Protection_Gap_km2),

@@ -47,11 +47,11 @@ read_landscape_filtered <- function(feature_path, landscape_sf) {
 # into the tens of millions of features (e.g. a national waterbody layer),
 # and reading + dissolving one in full before intersecting with a small
 # landscape polygon is impractically slow.
-get_custom_landscape_geoms <- function(custom_landscape) {
-  landscape_sf <- read_feature(custom_landscape$landscape_path) |> sf::st_union() |> sf::st_as_sf()
+get_custom_landscape_geoms <- function(cfg) {
+  landscape_sf <- read_feature(cfg$custom_landscape$landscape_path) |> sf::st_union() |> sf::st_as_sf()
 
-  protected_sf <- read_landscape_filtered(custom_landscape$protected_vector_path, landscape_sf) |> sf::st_union() |> sf::st_as_sf()
-  wtw_sf       <- read_landscape_filtered(custom_landscape$wtw_vector_path, landscape_sf) |> sf::st_union() |> sf::st_as_sf()
+  protected_sf <- read_landscape_filtered(cfg$protected_data$protected_vector_path, landscape_sf) |> sf::st_union() |> sf::st_as_sf()
+  wtw_sf       <- read_landscape_filtered(cfg$protected_data$wtw_vector_path, landscape_sf) |> sf::st_union() |> sf::st_as_sf()
 
   list(
     landscape_sf              = landscape_sf,

@@ -3,60 +3,82 @@ project_name = "Darkwoods"
 project_dir = "Z:/CPP/Conservation_Profiles/example_project_folder"
 project_path = "Z:/CPP/Conservation_Profiles/example_project_folder/gisdata/Darkwoods.shp"
 
-[custom_landscape]
-# Optional. Leave landscape_path blank to use the standard ecoregion lookup.
-# When landscape_path is set, the pipeline builds the ERAP row and species table
-# on the fly for this polygon instead of looking up a pre-computed ecoregion.
+[landscape]
+# What the project is compared against (the left side of the profile).
+#   "ecoregion"          (default) the ecoregion most of the project falls in
+#   "priority_landscape" the NCC priority landscape most of the project falls in
+landscape_type = "ecoregion"
+
+# Optional, landscape_type = "ecoregion" only. Leave empty to use the default
+# lookup. If set, these ecoregion number(s) are used instead -- e.g.
+# force_ecoregion = [69, 71] to treat several ecoregions as one combined landscape.
+force_ecoregion = []
+
+# Optional, landscape_type = "priority_landscape" only. Leave blank to use the
+# default lookup. If set, this priority landscape is used instead, e.g.
+# force_priority_landscape = "BC - Interior". One name only: priority landscapes are
+# never combined.
+force_priority_landscape = ""
+
+# Optional. Leave landscape_path blank to use the ERAP landscapes above.
+# When landscape_path is set, the pipeline builds the landscape values and
+# species table on the fly for this polygon instead, and ignores the options
+# above. The polygon is used exactly as supplied (no clipping to land).
 landscape_name = ""
 landscape_path = ""
 
-# Optional. Leave empty to use the default lookup (the ecoregion the majority
-# of the project falls in). If set, these ecoregion number(s) are used instead
-# -- e.g. force_ecoregion = [69, 71] to treat several ecoregions as one combined
-# landscape. Ignored when landscape_path (above) is set.
-force_ecoregion = []
-
 
 
 ######################################################################################################################################################################
+# Reference data -- gathered from an ERAPs v2 run by gather_erap_v2_data.R.
+# Don't edit below this line unless the data folder moves.
 ######################################################################################################################################################################
 
 [paths]
-species_dir = "Z:/CPP/Conservation_Profiles/ncc_data/me_tifs"
-  erap_path = "Z:/CPP/Conservation_Profiles/ncc_data/ncc_data.gdb/ERAP_ecoregions"
-erap_species_dir = "Z:/CPP/Conservation_Profiles/ncc_data/species_output_csv"
+species_dir = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/species/tiffs"
+species_metadata_path = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/species/WTW_NAT_SPECIES_METADATA_project.xlsx"
+# all terrestrial ecoregions, including Arctic ones with no ERAP -- names the
+# ecoregion(s) the project overlaps in the profile header
+ecoregion_lookup_path = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/erap_v2_data.gdb/ecoregions_ctef_v2_2_all_terrestrial"
+
+# ERAPs outputs, one section per landscape_type
+[erap_ecoregion]
+erap_path = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/erap_v2_data.gdb/ERAP_2026_ecoregions"
+species_table_path = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/tables/species_table_ecoregions.csv"
+territories_path = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/tables/indigenous_territories_x_ecoregions.csv"
+sharepoint_links_path = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/tables/sharepoint_links_ecoregions.csv"
+
+[erap_priority_landscape]
+erap_path = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/erap_v2_data.gdb/ERAP_2026_priority_landscapes"
+species_table_path = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/tables/species_table_priority_landscapes.csv"
+territories_path = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/tables/indigenous_territories_x_priority_landscapes.csv"
+sharepoint_links_path = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/tables/sharepoint_links_priority_landscapes.csv"
 
 [habitat_raster]
-habitat_forest = "Z:/CPP/Conservation_Profiles/ncc_data/Forest_LC_30m_2022.tif"
+habitat_forest = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/rasters/Forest_AAFC_LUTS_2020_NFIS_2022_30m.tif"
 
 [pressures_raster]
-pressure_intact = "Z:/CPP/Conservation_Profiles/ncc_data/HM_CA_2022_r90_merged_prj_30_intact.tif"
-pressure_modified = "Z:/CPP/Conservation_Profiles/ncc_data/HM_CA_2022_r90_merged_prj_30_modified.tif"
-pressure_forestry = "Z:/CPP/Conservation_Profiles/ncc_data/HM_CA_fr2022_r90_merged_prj_30_binary.tif"
-pressure_energy = "Z:/CPP/Conservation_Profiles/ncc_data/HM_CA_en2022_r90_merged_prj_30_binary.tif"
-pressure_builtup = "Z:/CPP/Conservation_Profiles/ncc_data/HM_CA_bu2022_r90_merged_prj_30_binary.tif"
-pressure_agriculture = "Z:/CPP/Conservation_Profiles/ncc_data/HM_CA_ag2022_r90_merged_prj_30_binary.tif"
-pressure_transport_high = "Z:/CPP/Conservation_Profiles/ncc_data/HM_CA_tr2022_r90_merged_prj_30_binary_high.tif"
-pressure_transport_low = "Z:/CPP/Conservation_Profiles/ncc_data/HM_CA_tr2022_r90_merged_prj_30_binary_low.tif"
+pressure_intact = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/rasters/HM_CA_2022_r90_merged_prj_30_intact.tif"
+pressure_modified = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/rasters/HM_CA_2022_r90_merged_prj_30_modified.tif"
+pressure_forestry = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/rasters/HM_CA_fr2022_r90_merged_prj_30_binary.tif"
+pressure_energy = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/rasters/HM_CA_en2022_r90_merged_prj_30_binary.tif"
+pressure_builtup = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/rasters/HM_CA_bu2022_r90_merged_prj_30_binary.tif"
+pressure_agriculture = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/rasters/HM_CA_ag2022_r90_merged_prj_30_binary.tif"
+pressure_transport_high = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/rasters/HM_CA_tr2022_r90_merged_prj_30_binary_high.tif"
+pressure_transport_low = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/rasters/HM_CA_tr2022_r90_merged_prj_30_binary_low.tif"
 
 [habitat_vector]
-habitat_grassland = "Z:/CPP/Conservation_Profiles/ncc_data/ncc_data.gdb/AAFC_LUTS_2020"
-habitat_wetland = "Z:/CPP/Conservation_Profiles/ncc_data/ncc_data.gdb/canvec_saturated_soil_2_merge_20230201_pw_dissolve"
-habitat_lakes = "Z:/CPP/Conservation_Profiles/ncc_data/ncc_data.gdb/waterbody_2_proj_diss"
-habitat_rivers = "Z:/CPP/Conservation_Profiles/ncc_data/ncc_data.gdb/master_rivers"
-habitat_shoreline = "Z:/CPP/Conservation_Profiles/ncc_data/ncc_data.gdb/shoreline_merge"
+habitat_grassland = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/erap_v2_data.gdb/habitat_grassland"
+habitat_wetland = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/erap_v2_data.gdb/habitat_wetland"
+habitat_lakes = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/erap_v2_data.gdb/habitat_lakes"
+habitat_peatlands = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/erap_v2_data.gdb/habitat_peatlands"
+habitat_rivers = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/erap_v2_data.gdb/habitat_rivers"
+habitat_coastline = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/erap_v2_data.gdb/habitat_coastline"
 
-[prioritization_raster]
-prioritization_wtw = "Z:/CPP/Conservation_Profiles/ncc_data/Canada_wtw_2024_noIncludes.tif"
+[protected_data]
+protected_vector_path = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/erap_v2_data.gdb/cpcad_ncc_dslv_2025"
+# WTW solution with protected areas erased (ERAPs #18)
+wtw_vector_path = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/erap_v2_data.gdb/Canada_wtw_2026"
 
 [other_raster]
-carbon_storage = "Z:/CPP/Conservation_Profiles/ncc_data/ncc_data.gdb/total_abovebelow_c_aligned_crop_resample100m"
-
-[other_vector]
-peatlands = "Z:/CPP/Conservation_Profiles/ncc_data/ncc_data.gdb/Merge_Peatland_Pontone_NRCAN"
-
-[custom_landscape_data]
-protected_vector_path = "Z:/CPP/Conservation_Profiles/ncc_data/ncc_data.gdb/cpcad_ncc_dslv_july2024"
-wtw_vector_path = "Z:/CPP/Conservation_Profiles/ncc_data/Canada_wtw_2024_noIncludes.shp"
-protected_grid_path = "Z:/CPP/Conservation_Profiles/ncc_data/Existing_Conservation.tif"
-species_metadata_path = "Z:/CPP/Conservation_Profiles/ncc_data/WTW_NAT_SPECIES_METADATA.xlsx"
+carbon_storage = "Z:/CPP/Conservation_Profiles/Conservation_Profiles_data_v02/erap_v2_data.gdb/total_abovebelow_c_aligned_crop_resample100m"

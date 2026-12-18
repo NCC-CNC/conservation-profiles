@@ -27,7 +27,7 @@ This codebase lives in **one shared, git-synced location** (`CODE_DIR`) rather t
 1. Create a new folder for the project (anywhere — it does not need to be inside `CODE_DIR`).
 2. Copy `run_template.R` from the repo root into that folder and rename it `run.R`.
 3. Open `run.R` (right click the file and 'open with' RStudio or Positron) and confirm `CODE_DIR` points at the shared checkout from step 1 (this should already match — it's the same for every project on a given machine, so it normally needs no edits). Then set `toml_path` to this project's own `setup.toml` full file path — this must be set manually for every project; it is not derived automatically.
-4. Copy `setup_template.toml` from the repo root into that folder, rename it `setup.toml`, open in RStudio or Positron and update the `[project]` fields (and `[custom_landscape]`, if using one) with this project's paths — see below.
+4. Copy `setup_template.toml` from the repo root into that folder, rename it `setup.toml`, open in RStudio or Positron and update the `[project]` fields (and `[landscape]`, to change what the project is compared against) with this project's paths — see below.
 5. Run `run.R` in RStudio or Positron. It sources `__pipeline__.R` from `CODE_DIR` and `setup.toml` from the path you set in step 3.
 
 Outputs (`<project_name>_conservation_profile.xlsx`/`.pdf`, or `<project_name>_x_<landscape_name>_conservation_profile.xlsx`/`.pdf` when a custom landscape is set) are written to `project_dir` as set in `setup.toml` — this can be the project folder itself or anywhere else.
@@ -45,20 +45,23 @@ Fields you set per project (after copying the template to `setup.toml`):
 | Section | Field | Notes |
 |---|---|---|
 | `[project]` | `project_name`, `project_dir`, `project_path` | Your project's display name, output folder, and boundary polygon. |
-| `[custom_landscape]` | `landscape_name`, `landscape_path` | Optional — leave `landscape_path` blank to use the default ecoregion lookup instead. |
+| `[landscape]` | `landscape_type` | What the project is compared against: `"ecoregion"` (default) or `"priority_landscape"`. Either way, the landscape most of the project falls in is used. |
+| `[landscape]` | `force_ecoregion` | Optional, ecoregions only — ecoregion number(s) to use instead, e.g. `[69, 71]`. Several are combined into one landscape. |
+| `[landscape]` | `force_priority_landscape` | Optional, priority landscapes only — one priority landscape name to use instead, e.g. `"BC - Interior"`. Never combined. |
+| `[landscape]` | `landscape_name`, `landscape_path` | Optional — a custom landscape polygon, used exactly as supplied. Overrides the options above. Leave `landscape_path` blank to use an ERAP landscape. |
 
-Everything else (`[paths]`, `[habitat_raster]`, `[pressures_raster]`, `[habitat_vector]`, `[prioritization_raster]`, `[other_raster]`, `[other_vector]`, `[custom_landscape_data]`) points at the fixed reference datasets on the server and normally doesn't need to change between projects.
+Everything else (`[paths]`, `[erap_ecoregion]`, `[erap_priority_landscape]`, `[habitat_raster]`, `[pressures_raster]`, `[habitat_vector]`, `[protected_data]`, `[other_raster]`) points at the fixed reference data on the server and normally doesn't need to change between projects. That data is gathered from an ERAPs v2 run by `gather_erap_v2_data.R`, so profiles use exactly the same inputs as the ERAP report cards.
 
 ## Pipeline steps
 
 Driven by `R/__pipeline__.R`, in order:
 
 1. **01 Setup** (`R/01_setup.R`) — installs any missing R packages, reads `setup.toml`, and prepares `project_path` (and a custom `landscape_path`, if set): each is copied into the run's temporary scratch geodatabase, reprojected to match the reference data, and dissolved to a single feature. Your source data is never modified.
-2. **Landscape setup** (`R/fct_landscape_setup.R`) — resolves which of the three reference-landscape modes above is in effect.
-3. **02 Vector extractions** (`R/02_extract_vector_data.R`) — intersects the project against habitat vector layers (grassland, wetland, lakes, rivers, shoreline) via arcpy (through `reticulate`).
-4. **03 Raster extractions** (`R/03_extract_raster_data.R`) — intersects the project against habitat/pressure/WTW rasters.
-5. **Other layers** — peatlands, carbon storage.
-6. **04 Species** (`R/04_build_species_tab.R`) — species range/protection stats, either from precomputed per-ecoregion CSVs or computed on the fly for a custom landscape.
+2. **Landscape setup** (`R/fct_landscape_setup.R`) — resolves what the project is compared against: an ERAP ecoregion or priority landscape (largest overlap, or forced), or a custom landscape.
+3. **02 Vector extractions** (`R/02_extract_vector_data.R`) — intersects the project against habitat vector layers (grassland, wetland, lakes, peatlands, rivers, coastline) and the Where to Work solution via arcpy (through `reticulate`), using the same functions as ERAPs.
+4. **03 Raster extractions** (`R/03_extract_raster_data.R`) — intersects the project against the forest and pressure rasters.
+5. **Other layers** — carbon storage.
+6. **04 Species** (`R/04_build_species_tab.R`) — species range/protection stats, either from the ERAPs species table for the landscape or computed on the fly for a custom landscape.
 7. **05 Excel** (`R/05_build_profile_excel.R`) — assembles all of the above into the Conservation Profile Excel workbook.
 8. **06 PDF** (`R/06_build_profile_html.R`) — renders the same data into the HTML template (`conservation_profile_template.html`) and prints it to PDF.
 

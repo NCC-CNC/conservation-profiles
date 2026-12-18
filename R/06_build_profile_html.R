@@ -92,15 +92,15 @@ build_profile_html_pdf <- function(cp_tabs, output_path,
   report_data <- list(
     prototype       = prototype,
     projectName     = hdr$Project_name,
-    ecozone         = header_name(hdr$ZONE_NAME),
-    ecoregion       = header_name(hdr$REGION_NAM),
+    ecozone         = header_name(hdr$ECOZONE_NAME_EN),
+    ecoregion       = header_name(hdr$ECOREGION_NAME_EN),
     assessmentTitle = hdr$landscape_name,
     logoUrl         = logo_url,
     generatedDate   = paste0(months(Sys.Date()), " ", as.integer(format(Sys.Date(), "%d")), ", ", format(Sys.Date(), "%Y")),
     ecoregionData = list(
       stats = list(
-        list(label = "Area protected", value = round(hdr$protected_inland_pcnt, 1), unit = "%", color = "yellow"),
-        list(label = "WtW priority",   value = round(hdr$wtw_inland_percent,    1), unit = "%", color = "light-green")
+        list(label = "Area protected", value = round(hdr$protected_pcnt, 1), unit = "%", color = "yellow"),
+        list(label = "WtW priority",   value = round(hdr$wtw_percent,    1), unit = "%", color = "light-green")
       ),
       intactPct   = round(eco_intact[["% of ecoregion"]],   1),
       modifiedPct = round(eco_modified[["% of ecoregion"]], 1),
@@ -109,7 +109,7 @@ build_profile_html_pdf <- function(cp_tabs, output_path,
     projectData = list(
       stats = list(
         list(label = "Project area",          value = as.integer(round(hdr$Project_area_ha, 0)), unit = " ha", color = "deep-green",  basis = "calc(27% - 10px)"),
-        list(label = "% of landscape",         value = round(hdr[["project_%_of_ecoregion"]], 2), unit = "%",   color = "light-green", basis = "calc(27% - 10px)"),
+        list(label = "% of landscape",         value = round(hdr[["project_%_of_landscape"]], 2), unit = "%",   color = "light-green", basis = "calc(27% - 10px)"),
         list(label = "Where to Work overlap", value = as.integer(round(hdr[["Project_wtw_ha"]], 0)),     unit = " ha", color = "blue",        basis = "calc(46% - 10px)",
              sub = paste0(round(hdr[["%_of_project_in_WTW"]], 1), "% of project"))
       ),

@@ -1,5 +1,4 @@
-# Boundary preparation (#15). Replaces the old reproject_project_path(), which
-# wrote a "_reprojected.shp" next to the user's source data.
+# Boundary preparation.
 #
 # The ERAPs intersect functions (R/fct_intersect_vector_value.py) sum clipped
 # features without dissolving, so every boundary must be a single dissolved
@@ -21,7 +20,16 @@ load_arcpy_functions <- function(cfg) {
   reticulate::use_python(arcgis_cfg$python_path)
   reticulate::source_python(file.path(CODE_DIR, "R/fct_intersect_vector_value.py"), envir = globalenv())
   set_output_projection(cfg$habitat_raster$habitat_forest)
+
+  # Delete the scratch gdb when R exits. This has to be done from R: the .py
+  # file's own atexit hook never fires, because reticulate doesn't shut Python
+  # down when R exits.
+  reg.finalizer(scratch_cleanup_env, function(e) {
+    try(reticulate::py_run_string("_remove_scratch()"), silent = TRUE)
+  }, onexit = TRUE)
+  invisible(NULL)
 }
+scratch_cleanup_env <- new.env()
 
 # Swaps cfg's project_path (and custom landscape_path, if set) for prepared
 # copies in the scratch gdb. The original paths are kept as *_source_path,
@@ -32,10 +40,10 @@ prepare_boundaries <- function(cfg) {
   cfg$project$project_source_path <- cfg$project$project_path
   cfg$project$project_path <- prepare_boundary(cfg$project$project_path, "project_boundary", PROJECT_ID)
 
-  custom <- cfg$custom_landscape
+  custom <- cfg$landscape
   if (!is.null(custom$landscape_path) && nzchar(custom$landscape_path)) {
-    cfg$custom_landscape$landscape_source_path <- custom$landscape_path
-    cfg$custom_landscape$landscape_path <- prepare_boundary(custom$landscape_path, "custom_landscape_boundary", CUSTOM_LANDSCAPE_ID)
+    cfg$landscape$landscape_source_path <- custom$landscape_path
+    cfg$landscape$landscape_path <- prepare_boundary(custom$landscape_path, "custom_landscape_boundary", CUSTOM_LANDSCAPE_ID)
   }
 
   cfg

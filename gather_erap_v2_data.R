@@ -1,5 +1,5 @@
 # Gathers every dataset conservation profiles needs from an ERAPs v2 run into
-# one working folder (issue #15, ERAPS_V2_PLAN.md Phase 0).
+# one working folder.
 #
 # Why: profiles must use exactly the same inputs as the ERAP report cards they
 # are compared with. Data paths are read from erap-deer-code's own
@@ -125,11 +125,11 @@ for (key in names(eco$habitat_vector)) copy_layer(key, eco$habitat_vector[[key]]
 copy_layer("protected_vector_path", eco$protected_data$protected_vector_path)
 copy_layer("canada_wtw_2026",       eco$protected_data$canada_wtw_2026)
 
-# Indigenous territories (project-level intersect, Phase 5)
+# Indigenous territories (project-level intersect)
 copy_layer("territories", file.path(erap_dir, "data_prep/indigenous_territories.gdb/territories"))
 
 # Ecoregion lookup layer -- includes Arctic ecoregions that have no ERAP row,
-# so a project's header can still name them (Phase 2)
+# so a project's header can still name them
 copy_layer("ecoregion_lookup", file.path(erap_dir, "data_prep/ecoregions.gdb/ecoregions_ctef_v2_2_all_terrestrial"))
 
 # ERAPs outputs: one row (and polygon) per landscape, used for the comparison

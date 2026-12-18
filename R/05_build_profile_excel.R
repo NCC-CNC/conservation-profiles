@@ -4,126 +4,106 @@ source(file.path(CODE_DIR, "R/fct_excel_styles.R"))
 source(file.path(CODE_DIR, "R/fct_custom_landscape_geoms.R"))
 source(file.path(CODE_DIR, "R/fct_build_custom_erap_row.R"))
 
+# Column names in the ERAPs table. Areas are ha, lengths km.
 erap_header_cols <- c(
-  "ecoregion_inland_km2",
-  "protected_inland_pcnt",
-  "wtw_inland_percent",
-  "wtw_area_inland_km2"
+  "landscape_ha",
+  "protected_pcnt",
+  "wtw_percent",
+  "wtw_area_ha"
 )
-habitat_area_cols <- c(
-  "pcnt_ecoregion_forest_cover",
-  "pcnt_forest_protected",
-  "pcnt_forest_wtw",
-  "pcnt_ecoregion_grassland_cover",
-  "pcnt_grassland_protected",
-  "pcnt_grassland_wtw",
-  "pcnt_ecoregion_wetland_cover",
-  "pcnt_wetland_protected",
-  "pcnt_wetland_wtw",
-  "pcnt_ecoregion_lakes_cover",
-  "pcnt_lakes_protected",
-  "pcnt_lakes_wtw"
-)
-habitat_linear_cols <- c(
-  "rivers_km",
-  "pcnt_rivers_protected",
-  "pcnt_rivers_wtw",
-  "shoreline_km",
-  "pcnt_shoreline_protected",
-  "pcnt_shoreline_wtw"
-)
-pressure_cols <- c(
-  "forestry_pcnt",
-  "agriculture_pcnt",
-  "transport_high_pcnt",
-  "transport_low_pcnt",
-  "energy_pcnt",
-  "builtup_pcnt"
-)
+area_habitats <- c("forest", "grassland", "wetland", "lakes", "peatlands")
+habitat_area_cols <- as.vector(t(outer(area_habitats, c("cover", "protected", "wtw"), function(h, m)
+  ifelse(m == "cover", paste0("pcnt_landscape_", h, "_cover"), paste0("pcnt_", h, "_", m)))))
+linear_habitats <- c("rivers", "coastline")
+habitat_linear_cols <- as.vector(t(outer(linear_habitats, c("km", "protected", "wtw"), function(h, m)
+  ifelse(m == "km", paste0(h, "_km"), paste0("pcnt_", h, "_", m)))))
+pressures <- c("forestry", "agriculture", "transport_high", "transport_low", "energy", "builtup")
+pressure_cols <- paste0(pressures, "_pcnt")
+# landscape intactness (ERAPs #29, #41), all % of intact + modified area
 intactness_cols <- c(
-"unprotected_intact_pcnt", 
-"unprotected_modified_pcnt"
+  "intact_pcnt", "modified_pcnt",
+  "protected_intact_pcnt", "protected_modified_pcnt",
+  "unprotected_intact_pcnt", "unprotected_modified_pcnt"
 )
 
-# Combine multiple ERAP rows into one combined row.
-# All percentage columns are recomputed as: sum(feature_area) / sum(denominator_area).
-# Returns the single row unchanged for single-ecoregion projects.
+# Combines several ERAP ecoregion rows into one landscape (force_ecoregion).
+# Every area/length column is summed and every percentage recalculated from
+# those sums -- never averaged -- using the same formulas as ERAPs, so a
+# combined landscape gives the same numbers ERAPs would for that area. Results
+# are rounded to 2 decimal places, like the ERAPs table (#23). Columns not
+# recalculated here (e.g. ERAPs' action flags) are dropped. Returns a single
+# row unchanged.
 combine_erap_rows <- function(rows) {
   if (nrow(rows) == 1) return(rows)
+  pct <- function(part, whole) if (whole > 0) round(part / whole * 100, 2) else 0
 
-  A <- rows$ecoregion_inland_km2
-  W <- sum(A)
-  out <- rows[1, , drop = FALSE]
+  # identity: " / "-joined; ecozone fields only if the ecoregions span several
+  out <- data.frame(
+    landscape_id      = paste(rows$landscape_id,      collapse = " / "),
+    ECOREGION_ID      = paste(rows$ECOREGION_ID,      collapse = " / "),
+    ECOREGION_NAME_EN = paste(rows$ECOREGION_NAME_EN, collapse = " / "),
+    ECOREGION_NAME_FR = paste(rows$ECOREGION_NAME_FR, collapse = " / "),
+    ECOZONE_ID        = paste(unique(rows$ECOZONE_ID),      collapse = " / "),
+    ECOZONE_NAME_EN   = paste(unique(rows$ECOZONE_NAME_EN), collapse = " / "),
+    ECOZONE_NAME_FR   = paste(unique(rows$ECOZONE_NAME_FR), collapse = " / "),
+    stringsAsFactors  = FALSE
+  )
 
-  # concatenate name fields
-  out$ECOREGION  <- paste(rows$ECOREGION,  collapse = " / ")
-  out$REGION_NAM <- paste(rows$REGION_NAM, collapse = " / ")
-  out$REGION_NOM <- paste(rows$REGION_NOM, collapse = " / ")
+  # every raw area (_ha) and length (_km) column is a plain sum
+  for (col in grep("_(ha|km)$", names(rows), value = TRUE)) out[[col]] <- sum(rows[[col]])
+  L <- out$landscape_ha
 
-  # concatenate ecozone fields only when ecoregions span different ecozones
-  if (length(unique(rows$ECOZONE)) > 1) {
-    out$ECOZONE    <- paste(rows$ECOZONE,    collapse = " / ")
-    out$ZONE_NAME  <- paste(rows$ZONE_NAME,  collapse = " / ")
-    out$ZONE_NOM   <- paste(rows$ZONE_NOM,   collapse = " / ")
+  # header: % of the whole landscape. WTW follows ERAPs #18,
+  # protected uses land-only protected_ha.
+  out$protected_pcnt <- pct(out$protected_ha, L)
+  out$wtw_percent    <- pct(out$wtw_area_ha,  L)
+
+  # pressures: % of landscape
+  for (p in pressures) out[[paste0(p, "_pcnt")]] <- pct(out[[paste0(p, "_ha")]], L)
+
+  # intactness (ERAPs #29, #41): denominator is intact + modified area, not
+  # landscape_ha, so intact + modified = 100%. The unprotected values come from
+  # the rounded percentages, as in ERAPs, so protected + unprotected = total
+  # exactly in the profile's table.
+  denom <- out$intact_ha + out$modified_ha
+  out$intact_pcnt             <- pct(out$intact_ha,             denom)
+  out$modified_pcnt           <- pct(out$modified_ha,           denom)
+  out$protected_intact_pcnt   <- pct(out$protected_intact_ha,   denom)
+  out$protected_modified_pcnt <- pct(out$protected_modified_ha, denom)
+  out$unprotected_intact_pcnt   <- round(out$intact_pcnt   - out$protected_intact_pcnt,   2)
+  out$unprotected_modified_pcnt <- round(out$modified_pcnt - out$protected_modified_pcnt, 2)
+
+  # area habitats: cover = % of landscape; protected/WTW = % of the habitat.
+  # As in ERAPs (erap-deer-code#7), protected/WTW are 0 when cover rounds to 0,
+  # so a trace of habitat doesn't show e.g. "100% protected".
+  for (h in area_habitats) {
+    H <- out[[paste0(h, "_ha")]]
+    cover <- pct(H, L)
+    out[[paste0("pcnt_landscape_", h, "_cover")]] <- cover
+    out[[paste0("pcnt_", h, "_protected")]]       <- if (cover == 0) 0 else pct(out[[paste0(h, "_protected_ha")]], H)
+    out[[paste0("pcnt_", h, "_wtw")]]             <- if (cover == 0) 0 else pct(out[[paste0(h, "_wtw_ha")]],       H)
   }
 
-  out$ecoregion_inland_km2 <- W
-  out$wtw_area_inland_km2  <- sum(rows$wtw_area_inland_km2)
-
-  # header pcts: sum(feature_km2) / sum(inland_km2) * 100
-  protected_km2_total       <- sum(rows$protected_km2)
-  out$protected_inland_pcnt <- protected_km2_total / W * 100
-
-  # wtw %: same "% of the *unprotected* portion" method as
-  # build_custom_erap_row() (wtw area / (landscape area - already-protected
-  # area), not the full landscape area) -- ERAP_ecoregions.gdb has no separate
-  # raw "includes" column to recombine here, so protected_km2 (already summed
-  # above for protected_inland_pcnt) stands in as that already-protected baseline
-  # Update this with ERAPS v2 to pass the Include_km2 for each ecoregion into the ERAP
-  # table so we can use it here. Added as issue #1
-  out$wtw_inland_percent <- out$wtw_area_inland_km2 / (W - protected_km2_total) * 100
-
-  # pressures: sum(feature_km2) / sum(inland_km2) * 100
-  out$forestry_pcnt        <- sum(rows$forestry_km2)       / W * 100
-  out$agriculture_pcnt     <- sum(rows$agriculture_km2)    / W * 100
-  out$transport_high_pcnt  <- sum(rows$transport_high_km2) / W * 100
-  out$transport_low_pcnt   <- sum(rows$transport_low_km2)  / W * 100
-  out$energy_pcnt          <- sum(rows$energy_km2)         / W * 100
-  out$builtup_pcnt         <- sum(rows$builtup_km2)        / W * 100
-
-  # intactness has no area column; rows values are already %, scale is preserved
-  out$unprotected_intact_pcnt   <- sum(A * rows$unprotected_intact_pcnt)   / W
-  out$unprotected_modified_pcnt <- sum(A * rows$unprotected_modified_pcnt) / W
-
-  # habitats: cover = sum(hab_km2) / sum(inland_km2) * 100
-  #           protected/wtw = sum(protected_hab_km2) / sum(hab_km2) * 100
-  for (hab in c("forest", "grassland", "wetland", "lakes")) {
-    H <- sum(rows[[paste0(hab, "_km2")]])
-    out[[paste0("pcnt_ecoregion_", hab, "_cover")]] <- H / W * 100
-    out[[paste0("pcnt_", hab, "_protected")]] <- if (H > 0) sum(rows[[paste0(hab, "_protected_km2")]]) / H * 100 else 0
-    out[[paste0("pcnt_", hab, "_wtw")]]       <- if (H > 0) sum(rows[[paste0(hab, "_wtw_km2")]])       / H * 100 else 0
+  # linear habitats: protected/WTW = % of the habitat's length
+  for (h in linear_habitats) {
+    K <- out[[paste0(h, "_km")]]
+    out[[paste0("pcnt_", h, "_protected")]] <- pct(out[[paste0(h, "_protected_km")]], K)
+    out[[paste0("pcnt_", h, "_wtw")]]       <- pct(out[[paste0(h, "_wtw_km")]],       K)
   }
-
-  # linear: sum km; protected/wtw = sum(protected_km) / sum(total_km) * 100
-  out$rivers_km    <- sum(rows$rivers_km)
-  out$shoreline_km <- sum(rows$shoreline_km)
-  R <- out$rivers_km;  S <- out$shoreline_km
-  out$pcnt_rivers_protected    <- if (R > 0) sum(rows$rivers_protected_km)    / R * 100 else 0
-  out$pcnt_rivers_wtw          <- if (R > 0) sum(rows$rivers_wtw_km)          / R * 100 else 0
-  out$pcnt_shoreline_protected <- if (S > 0) sum(rows$shoreline_protected_km) / S * 100 else 0
-  out$pcnt_shoreline_wtw       <- if (S > 0) sum(rows$shoreline_wtw_km)       / S * 100 else 0
 
   out
 }
 
-build_profile_tab <- function(project_data, erap_path, identifier_col, landscape_id, species_df, species_summary_df, other_df = NULL, geoms = NULL, cfg = NULL, toml_path = "setup.toml"){
+# landscape_ids: landscape_id value(s) in the ERAPs table cfg$erap$erap_path
+# (from landscape_setup()); ignored for a custom landscape.
+build_profile_tab <- function(project_data, landscape_ids, species_df, species_summary_df, other_df = NULL, geoms = NULL, cfg = NULL, toml_path = "setup.toml"){
 
   # cfg should be the pipeline's already-prepared config (input$data from
-  # setup()) so custom_landscape$landscape_path points at prepare_boundaries()'s
+  # setup()) so landscape$landscape_path points at prepare_boundaries()'s
   # dissolved, reprojected copy -- a fresh parseTOML() here would silently fall
   # back to the original (possibly wrong-CRS, undissolved) path.
   if (is.null(cfg)) cfg <- RcppTOML::parseTOML(toml_path)
-  custom <- cfg$custom_landscape
+  custom <- cfg$landscape
 
   # load erap table — support single or multiple landscape IDs, or build one
   # on the fly for a user-supplied custom landscape
@@ -131,9 +111,9 @@ build_profile_tab <- function(project_data, erap_path, identifier_col, landscape
   erap_row <- if (!is.null(custom$landscape_path) && nzchar(custom$landscape_path)) {
     build_custom_erap_row(cfg, geoms)
   } else {
-    read_feature(erap_path) |>
+    read_feature(cfg$erap$erap_path) |>
       sf::st_drop_geometry() |>
-      dplyr::filter(.data[[identifier_col]] %in% landscape_id) |>
+      dplyr::filter(landscape_id %in% landscape_ids) |>
       combine_erap_rows()
   }
 
@@ -143,33 +123,30 @@ build_profile_tab <- function(project_data, erap_path, identifier_col, landscape
     data.frame(
       Project_name = gsub("_", " ", project_name),
       Project_area_ha = project_data$Project_value[project_data$Dataset == "Project"],
-      Project_wtw_ha = project_data$Project_value[project_data$Dataset == "prioritization_wtw"]) |>
+      Project_wtw_ha = project_data$Project_value[project_data$Dataset == "wtw"]) |>
     cbind(erap_row[erap_header_cols]) |>
     dplyr::mutate(
-      `project_%_of_ecoregion` = round(Project_area_ha / (ecoregion_inland_km2 * 100) * 100, 2),
+      `project_%_of_landscape` = round(Project_area_ha / landscape_ha * 100, 2),
       `%_of_project_in_WTW`    = round(Project_wtw_ha / Project_area_ha * 100, 2)
     )
 
-  # ECOREGION/REGION_NAM/REGION_NOM/ECOZONE/ZONE_NAME/ZONE_NOM always reflect
-  # the real ecoregion(s)/ecozone(s) the *project* itself overlaps (looked up
-  # from erap_path's attribute table), regardless of whether a custom
-  # landscape is being compared against -- concatenated with " / " when the
-  # project spans more than one (matching combine_erap_rows()' convention).
-  project_sf <- read_feature(cfg$project$project_path) |> sf::st_union() |> sf::st_as_sf()
-  project_overlap <- get_overlapping_ecoregions(project_sf, erap_path)
-  for (col in c("ECOREGION", "REGION_NAM", "REGION_NOM", "ECOZONE", "ZONE_NAME", "ZONE_NOM")) {
+  # The ECOREGION_*/ECOZONE_* columns always describe the ecoregion(s) the
+  # *project* itself overlaps, whatever landscape it's compared against --
+  # " / "-joined when it spans more than one (matching combine_erap_rows()).
+  project_sf <- read_feature(cfg$project$project_path)
+  project_overlap <- get_overlapping_ecoregions(project_sf, cfg$paths$ecoregion_lookup_path)
+  for (col in names(project_overlap)) {
     header_df[[col]] <- paste(unique(project_overlap[[col]]), collapse = " / ")
   }
 
-  # landscape_name is the comparison target's display name: the custom
-  # landscape's name if one was provided, otherwise erap_row$REGION_NAM --
-  # i.e. whichever ecoregion(s) were actually used for the comparison
-  # (get_landscape_id()'s dominant one, or force_ecoregion's explicit list).
-  # This can differ from the project's real overlap above -- e.g.
-  # force_ecoregion lets a user compare against ecoregions the project
-  # doesn't fully intersect.
+  # landscape_name is the comparison landscape's display name: the custom
+  # landscape's name, otherwise the ERAP landscape_id(s) actually used (an
+  # ecoregion's English name, or a priority landscape's name). This can differ
+  # from the project's own ecoregions above, e.g. with force_ecoregion.
+  header_df$landscape_type <- if (!is.null(custom$landscape_path) && nzchar(custom$landscape_path))
+    "custom" else custom$landscape_type
   header_df$landscape_name <- if (!is.null(custom$landscape_path) && nzchar(custom$landscape_path))
-    custom$landscape_name else erap_row$REGION_NAM
+    custom$landscape_name else erap_row$landscape_id
 
   # pull habitat cols
   print("building habitat table...")
@@ -187,7 +164,7 @@ build_profile_tab <- function(project_data, erap_path, identifier_col, landscape
       '% of habitat overlapping WTW' = wtw) |>
     dplyr::left_join(
       project_data |>
-        dplyr::filter(grepl("^habitat_", Dataset), !grepl("rivers|shoreline", Dataset)) |>
+        dplyr::filter(grepl("^habitat_", Dataset), !grepl("rivers|coastline", Dataset)) |>
           dplyr::mutate(Habitat = sub("habitat_", "", Dataset)) |>
         dplyr::select(Habitat, 'Project total (ha)' = Project_value),
       by = "Habitat"
@@ -197,7 +174,7 @@ build_profile_tab <- function(project_data, erap_path, identifier_col, landscape
   habitat_linear_df <- erap_row[habitat_linear_cols] |>
     tidyr::pivot_longer(everything()) |>
     dplyr::mutate(
-      habitat = stringr::str_extract(name, "rivers|shoreline"),
+      habitat = stringr::str_extract(name, "rivers|coastline"),
       metric  = sub(".*_", "", name)) |>
     dplyr::select(-name) |>
     tidyr::pivot_wider(names_from = metric, values_from = value) |>
@@ -208,7 +185,7 @@ build_profile_tab <- function(project_data, erap_path, identifier_col, landscape
       '% of habitat overlapping WTW' = wtw) |>
     dplyr::left_join(
       project_data |>
-        dplyr::filter(grepl("^habitat_", Dataset), grepl("rivers|shoreline", Dataset)) |>
+        dplyr::filter(grepl("^habitat_", Dataset), grepl("rivers|coastline", Dataset)) |>
           dplyr::mutate(Habitat = sub("habitat_", "", Dataset)) |>
           dplyr::select(Habitat, 'Project total (km)' = Project_value),
         by = "Habitat"
@@ -242,10 +219,13 @@ build_profile_tab <- function(project_data, erap_path, identifier_col, landscape
   
   # pull intactness
   print("building intactness table...")
-  intactness_df <- erap_row[intactness_cols] |>
+  # INTERIM (#15 Phase 2): landscape intact vs modified across the whole
+  # landscape. Phase 4 replaces this with the ERAP report card's
+  # protected/unprotected grid, using all of intactness_cols.
+  intactness_df <- erap_row[c("intact_pcnt", "modified_pcnt")] |>
     dplyr::rename(
-      "intact" = unprotected_intact_pcnt,
-      "modified" = unprotected_modified_pcnt) |>
+      "intact" = intact_pcnt,
+      "modified" = modified_pcnt) |>
     tidyr::pivot_longer(everything()) |>
     dplyr::left_join(
       project_data |>

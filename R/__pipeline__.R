@@ -19,25 +19,21 @@ if (!exists("toml_path")) toml_path <- "setup.toml"
 input <- setup(toml_path)
 project_name <- gsub(" ", "_", input$data$project$project_name)
 project_path <- input$data$project$project_path
-erap_path <- input$data$paths$erap_path
 
 # Landscape setup
-# Choose the reference landscape as one of:
-#   Default:           Ecoregion that the majority of the project falls in
-#   Force ecoregion(s):User sets force_ecoregion in setup.toml's [custom_landscape]
-#                      section, e.g. force_ecoregion = [69, 71] to combine several
-#                      ecoregions. If set, takes priority over default.
-#   Custom landscape:  Any user provided landscape polygon with a path provided in
-#                      setup.toml's [custom_landscape] section. If provided, takes priority
-#                      over other options.
-force_ecoregion <- input$data$custom_landscape$force_ecoregion
-if (length(force_ecoregion) == 0) force_ecoregion <- NULL
-landscape <- landscape_setup(input, project_path, erap_path, force_ecoregion = force_ecoregion)
-custom_landscape <- landscape$custom_landscape
-is_custom         <- landscape$is_custom
-geoms             <- landscape$geoms
-ecoregion         <- landscape$ecoregion
-ecozone           <- landscape$ecozone
+# Choose the reference landscape as one of (setup.toml's [landscape] section):
+#   Default:           The ERAP landscape of landscape_type ("ecoregion" or
+#                      "priority_landscape") that most of the project falls in
+#   Forced:            force_ecoregion = [69, 71] (ecoregions; several are
+#                      combined) or force_priority_landscape = "BC - Interior" (one
+#                      priority landscape). Takes priority over the default.
+#   Custom landscape:  Any user provided landscape polygon (landscape_path).
+#                      If provided, takes priority over other options.
+landscape <- landscape_setup(input, project_path)
+landscape_cfg    <- landscape$landscape_cfg
+is_custom        <- landscape$is_custom
+geoms            <- landscape$geoms
+landscape_ids    <- landscape$landscape_ids
 
 # Output file stem (used for both the xlsx and pdf). With a custom landscape,
 # the landscape name is appended so the same project can be run against
@@ -45,9 +41,9 @@ ecozone           <- landscape$ecozone
 # landscape layer's name if landscape_name is blank.
 output_name <- project_name
 if (is_custom) {
-  landscape_label <- custom_landscape$landscape_name
+  landscape_label <- landscape_cfg$landscape_name
   if (is.null(landscape_label) || !nzchar(landscape_label))
-    landscape_label <- tools::file_path_sans_ext(basename(custom_landscape$landscape_source_path))
+    landscape_label <- tools::file_path_sans_ext(basename(landscape_cfg$landscape_source_path))
   output_name <- paste0(project_name, "_x_", gsub(" ", "_", landscape_label))
 }
 output_name <- gsub('[\\\\/:*?"<>|]', "", output_name) # strip characters Windows doesn't allow in filenames
@@ -55,14 +51,16 @@ output_name <- gsub('[\\\\/:*?"<>|]', "", output_name) # strip characters Window
 # 02 vector extractions
 source(file.path(CODE_DIR, "R/02_extract_vector_data.R"))
 print("02 Vector ...")
-vector_names <- c("Project", names(input$data$habitat_vector)) # add project to get project area
-vector_paths <- c(project_path, as.vector(unlist(input$data$habitat_vector)))
+# "Project" gives the project area; "wtw" the project's overlap with the WTW
+# solution (protected areas already erased, ERAPs #18)
+vector_names <- c("Project", names(input$data$habitat_vector), "wtw")
+vector_paths <- c(project_path, as.vector(unlist(input$data$habitat_vector)), input$data$protected_data$wtw_vector_path)
 extracted_df <- vector_intersect(vector_names, vector_paths, project_path)
 
 # 03 raster extractions
 source(file.path(CODE_DIR, "R/03_extract_raster_data.R"))
 print("03 Raster ...")
-raster_data <- c(input$data$habitat_raster, input$data$pressures_raster, input$data$prioritization_raster)
+raster_data <- c(input$data$habitat_raster, input$data$pressures_raster)
 raster_names <- names(raster_data)
 raster_paths <- as.vector(unlist(raster_data))
 extracted_df <- rbind(
@@ -72,30 +70,31 @@ extracted_df <- rbind(
 
 # other project layer extractions
 print("Other layers ...")
-# peatlands
-other_vector_df <- vector_intersect(names(input$data$other_vector), as.vector(unlist(input$data$other_vector)), project_path)
-other_vector_df$Unit <- "ha"
-#carbon
-other_raster_df <- raster_cell_sum_intersect(names(input$data$other_raster), as.vector(unlist(input$data$other_raster)), project_path)
-other_raster_df$Unit <- "tonnes"
-other_df <- rbind(other_vector_df, other_raster_df)
+# carbon storage
+other_df <- NULL
+if (length(input$data$other_raster) > 0) {
+  other_df <- raster_cell_sum_intersect(names(input$data$other_raster), as.vector(unlist(input$data$other_raster)), project_path)
+  other_df$Unit <- "tonnes"
+}
 
 # 04 species extractions using 1km grid data
 source(file.path(CODE_DIR, "R/04_build_species_tab.R"))
 print("04 Species ...")
 species_dir <- input$data$paths$species_dir
 species_df <- if (is_custom) {
-  build_species_tab(species_dir, project_path, custom_landscape = custom_landscape, geoms = geoms)
+  build_species_tab(species_dir, project_path, custom_landscape = landscape_cfg, geoms = geoms,
+                    species_metadata_path = input$data$paths$species_metadata_path)
 } else {
-  erap_species_path <- file.path(input$data$paths$erap_species_dir, paste0("species_assessment_ecozone_", ecozone, "_ecoregion_", ecoregion, ".csv"))
-  build_species_tab(species_dir, project_path, landscape_species_path = erap_species_path)
+  build_species_tab(species_dir, project_path,
+                    landscape_species_path = input$data$erap$species_table_path,
+                    landscape_ids = landscape_ids)
 }
 species_summary_df <- summarise_species_tab(species_df)
 
 # 05 build conservation profile table
 source(file.path(CODE_DIR, "R/05_build_profile_excel.R"))
 print("05 Excel ...")
-cp_tabs <- build_profile_tab(extracted_df, erap_path, "ECOREGION", ecoregion, species_df, species_summary_df, other_df = other_df, geoms = geoms, cfg = input$data)
+cp_tabs <- build_profile_tab(extracted_df, landscape_ids, species_df, species_summary_df, other_df = other_df, geoms = geoms, cfg = input$data)
 
 # 06 build conservation profile pdf
 source(file.path(CODE_DIR, "R/06_build_profile_html.R"))

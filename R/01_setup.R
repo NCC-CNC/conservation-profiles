@@ -11,7 +11,6 @@
 #' -----------------------------------------------------------------------------
 
 source(file.path(CODE_DIR, "R/fct_get_landscape_id.R"))
-source(file.path(CODE_DIR, "R/fct_ecozone_lookup.R"))
 source(file.path(CODE_DIR, "R/fct_prepare_boundaries.R"))
 
 setup <- function(toml_path = "setup.toml") {
@@ -45,14 +44,20 @@ setup <- function(toml_path = "setup.toml") {
   # Read-in toml and return configs
   cfg <- RcppTOML::parseTOML(toml_path)
 
-  # [custom_landscape] holds the two user-edited fields (landscape_name/
-  # landscape_path); [custom_landscape_data] holds the pre-configured backend
-  # paths. Merged here so the rest of the pipeline only ever deals with a
-  # single cfg$custom_landscape list.
-  cfg$custom_landscape <- c(cfg$custom_landscape, cfg$custom_landscape_data)
-  cfg$custom_landscape_data <- NULL
+  # stop early if setup.toml is a copy of an older template, which has
+  # different sections and points at different data
+  if (!is.null(cfg$custom_landscape) || is.null(cfg$landscape))
+    stop(toml_path, " is from an older version of this pipeline. Copy setup_template.toml ",
+         "again and re-enter the [project] and [landscape] fields.")
 
-  # dissolve + reproject the project/custom boundaries into the scratch gdb (#15)
+  # the ERAPs section matching landscape_type, e.g. [erap_ecoregion]
+  if (is.null(cfg$landscape$landscape_type)) cfg$landscape$landscape_type <- "ecoregion"
+  landscape_type <- cfg$landscape$landscape_type
+  if (!landscape_type %in% c("ecoregion", "priority_landscape"))
+    stop('landscape_type must be "ecoregion" or "priority_landscape", got: "', landscape_type, '"')
+  cfg$erap <- cfg[[paste0("erap_", landscape_type)]]
+
+  # dissolve + reproject the project/custom boundaries into the scratch gdb
   cfg <- prepare_boundaries(cfg)
 
   return(list(data = cfg))

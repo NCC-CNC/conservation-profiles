@@ -1,5 +1,5 @@
 # conservation-profiles copy of erap-deer-code's R/fct_intersect_vector_value.py
-# (erap-deer-code v0.2, commit 5c5bd97), ported for issue #15. Everything from
+# (erap-deer-code v0.2, commit 5c5bd97). Everything from
 # the next comment block down to "conservation-profiles only" at the bottom is
 # the ERAPs file unchanged -- keep it that way, so the two repos calculate
 # areas identically and future ERAPs fixes can be copied straight across.

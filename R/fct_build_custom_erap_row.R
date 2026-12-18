@@ -4,13 +4,13 @@ source(file.path(CODE_DIR, "R/03_extract_raster_data.R"))
 # A vector habitat's total inside the custom landscape, plus how much of it is
 # protected and in WTW -- one ERAPs intersect_vector_values_with_overlaps()
 # call, which clips the habitat to the landscape once and reuses that clip for
-# both overlays (#15). Returns ha for polygons, km for lines; an overlay with
-# no overlap comes back as 0. landscape_path is the prepared (dissolved)
-# boundary from prepare_boundaries().
-vector_with_overlaps <- function(hab_path, custom) {
+# both overlays. Returns ha for polygons, km for lines; an overlay with
+# no overlap comes back as 0. cfg$landscape$landscape_path is the
+# prepared (dissolved) boundary from prepare_boundaries().
+vector_with_overlaps <- function(hab_path, cfg) {
   res <- intersect_vector_values_with_overlaps(
-    hab_path, custom$landscape_path, "landscape_id",
-    list(protected = custom$protected_vector_path, wtw = custom$wtw_vector_path)
+    hab_path, cfg$landscape$landscape_path, "landscape_id",
+    list(protected = cfg$protected_data$protected_vector_path, wtw = cfg$protected_data$wtw_vector_path)
   )
   lapply(res, lookup_or_zero, ids = CUSTOM_LANDSCAPE_ID)
 }
@@ -18,7 +18,7 @@ vector_with_overlaps <- function(hab_path, custom) {
 # Builds a one-row ERAP-equivalent data.frame for a user-supplied custom
 # landscape, by intersecting it against the same habitat/pressure/WTW/
 # protected-areas data configured in setup.toml, instead of looking up a
-# pre-computed row from ERAP_ecoregions.gdb. Column set matches exactly what
+# pre-computed row from the ERAPs table. Column set matches exactly what
 # build_profile_tab() consumes post-lookup (erap_header_cols/habitat_area_cols/
 # habitat_linear_cols/pressure_cols/intactness_cols in 05_build_profile_excel.R)
 # -- a custom landscape is always a single dissolved polygon, so
@@ -31,7 +31,7 @@ build_custom_erap_row <- function(cfg, geoms) {
 
   print("building custom landscape assessment...")
 
-  custom <- cfg$custom_landscape
+  custom <- cfg$landscape
 
   landscape_sf              <- geoms$landscape_sf
   protected_in_landscape_sf <- geoms$protected_in_landscape_sf
@@ -99,7 +99,7 @@ build_custom_erap_row <- function(cfg, geoms) {
       protected_ha <- if (protected_km2 > 0) intersect_raster_value(hab_path, protected_in_landscape_sf) else 0
       wtw_ha       <- if (has_wtw_vector) intersect_raster_value(hab_path, wtw_in_landscape_sf) else 0
     } else {
-      vals         <- vector_with_overlaps(cfg$habitat_vector[[paste0("habitat_", hab)]], custom)
+      vals         <- vector_with_overlaps(cfg$habitat_vector[[paste0("habitat_", hab)]], cfg)
       total_ha     <- vals$total
       protected_ha <- vals$protected
       wtw_ha       <- vals$wtw
@@ -112,7 +112,7 @@ build_custom_erap_row <- function(cfg, geoms) {
   # linear habitats -- rivers/shoreline are vector polylines
   print("building linear habitat...")
   for (hab in c("rivers", "shoreline")) {
-    vals         <- vector_with_overlaps(cfg$habitat_vector[[paste0("habitat_", hab)]], custom)
+    vals         <- vector_with_overlaps(cfg$habitat_vector[[paste0("habitat_", hab)]], cfg)
     total_km     <- vals$total
     protected_km <- vals$protected
     wtw_km       <- vals$wtw

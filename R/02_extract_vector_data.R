@@ -5,7 +5,7 @@ source(file.path(CODE_DIR, "R/fct_intersect_raster_value.R")) # lookup_or_zero()
 
 # Area (ha) or length (km) of each vector layer inside the project boundary.
 # intersect_vector_values() returns {landscape_id: value}; a layer with no
-# overlap has no entry, which lookup_or_zero() turns into 0 (#15).
+# overlap has no entry, which lookup_or_zero() turns into 0.
 vector_intersect <- function(vector_names, vector_paths, project_path){
 
   results <- list()

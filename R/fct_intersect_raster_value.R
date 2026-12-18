@@ -1,6 +1,6 @@
 # conservation-profiles copy of erap-deer-code's R/fct_intersect_raster_value.R
-# (erap-deer-code v0.2, plus the lookup_or_zero() fix from erap-deer-code#48),
-# ported for issue #15. Unchanged apart from the source() path, which uses
+# (erap-deer-code v0.2, plus the lookup_or_zero() fix from erap-deer-code#48).
+# Unchanged apart from the source() path, which uses
 # CODE_DIR here -- keep it in step with ERAPs so both repos calculate raster
 # areas identically.
 
