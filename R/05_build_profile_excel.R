@@ -3,21 +3,20 @@ source(file.path(CODE_DIR, "R/fct_get_landscape_id.R"))
 source(file.path(CODE_DIR, "R/fct_excel_styles.R"))
 source(file.path(CODE_DIR, "R/fct_custom_landscape_geoms.R"))
 source(file.path(CODE_DIR, "R/fct_build_custom_erap_row.R"))
+source(file.path(CODE_DIR, "R/fct_erap_percentages.R"))
 
-# Column names in the ERAPs table. Areas are ha, lengths km.
+# Column names in the ERAPs table. Areas are ha, lengths km. area_habitats,
+# linear_habitats and pressures are defined in fct_erap_percentages.R.
 erap_header_cols <- c(
   "landscape_ha",
   "protected_pcnt",
   "wtw_percent",
   "wtw_area_ha"
 )
-area_habitats <- c("forest", "grassland", "wetland", "lakes", "peatlands")
 habitat_area_cols <- as.vector(t(outer(area_habitats, c("cover", "protected", "wtw"), function(h, m)
   ifelse(m == "cover", paste0("pcnt_landscape_", h, "_cover"), paste0("pcnt_", h, "_", m)))))
-linear_habitats <- c("rivers", "coastline")
 habitat_linear_cols <- as.vector(t(outer(linear_habitats, c("km", "protected", "wtw"), function(h, m)
   ifelse(m == "km", paste0(h, "_km"), paste0("pcnt_", h, "_", m)))))
-pressures <- c("forestry", "agriculture", "transport_high", "transport_low", "energy", "builtup")
 pressure_cols <- paste0(pressures, "_pcnt")
 # landscape intactness (ERAPs #29, #41), all % of intact + modified area
 intactness_cols <- c(
@@ -28,14 +27,12 @@ intactness_cols <- c(
 
 # Combines several ERAP ecoregion rows into one landscape (force_ecoregion).
 # Every area/length column is summed and every percentage recalculated from
-# those sums -- never averaged -- using the same formulas as ERAPs, so a
-# combined landscape gives the same numbers ERAPs would for that area. Results
-# are rounded to 2 decimal places, like the ERAPs table (#23). Columns not
-# recalculated here (e.g. ERAPs' action flags) are dropped. Returns a single
-# row unchanged.
+# those sums -- never averaged -- with derive_erap_percentages(), so a combined
+# landscape gives the same numbers ERAPs would for that area. Columns not
+# recalculated (e.g. ERAPs' action flags) are dropped. Returns a single row
+# unchanged.
 combine_erap_rows <- function(rows) {
   if (nrow(rows) == 1) return(rows)
-  pct <- function(part, whole) if (whole > 0) round(part / whole * 100, 2) else 0
 
   # identity: " / "-joined; ecozone fields only if the ecoregions span several
   out <- data.frame(
@@ -51,47 +48,8 @@ combine_erap_rows <- function(rows) {
 
   # every raw area (_ha) and length (_km) column is a plain sum
   for (col in grep("_(ha|km)$", names(rows), value = TRUE)) out[[col]] <- sum(rows[[col]])
-  L <- out$landscape_ha
 
-  # header: % of the whole landscape. WTW follows ERAPs #18,
-  # protected uses land-only protected_ha.
-  out$protected_pcnt <- pct(out$protected_ha, L)
-  out$wtw_percent    <- pct(out$wtw_area_ha,  L)
-
-  # pressures: % of landscape
-  for (p in pressures) out[[paste0(p, "_pcnt")]] <- pct(out[[paste0(p, "_ha")]], L)
-
-  # intactness (ERAPs #29, #41): denominator is intact + modified area, not
-  # landscape_ha, so intact + modified = 100%. The unprotected values come from
-  # the rounded percentages, as in ERAPs, so protected + unprotected = total
-  # exactly in the profile's table.
-  denom <- out$intact_ha + out$modified_ha
-  out$intact_pcnt             <- pct(out$intact_ha,             denom)
-  out$modified_pcnt           <- pct(out$modified_ha,           denom)
-  out$protected_intact_pcnt   <- pct(out$protected_intact_ha,   denom)
-  out$protected_modified_pcnt <- pct(out$protected_modified_ha, denom)
-  out$unprotected_intact_pcnt   <- round(out$intact_pcnt   - out$protected_intact_pcnt,   2)
-  out$unprotected_modified_pcnt <- round(out$modified_pcnt - out$protected_modified_pcnt, 2)
-
-  # area habitats: cover = % of landscape; protected/WTW = % of the habitat.
-  # As in ERAPs (erap-deer-code#7), protected/WTW are 0 when cover rounds to 0,
-  # so a trace of habitat doesn't show e.g. "100% protected".
-  for (h in area_habitats) {
-    H <- out[[paste0(h, "_ha")]]
-    cover <- pct(H, L)
-    out[[paste0("pcnt_landscape_", h, "_cover")]] <- cover
-    out[[paste0("pcnt_", h, "_protected")]]       <- if (cover == 0) 0 else pct(out[[paste0(h, "_protected_ha")]], H)
-    out[[paste0("pcnt_", h, "_wtw")]]             <- if (cover == 0) 0 else pct(out[[paste0(h, "_wtw_ha")]],       H)
-  }
-
-  # linear habitats: protected/WTW = % of the habitat's length
-  for (h in linear_habitats) {
-    K <- out[[paste0(h, "_km")]]
-    out[[paste0("pcnt_", h, "_protected")]] <- pct(out[[paste0(h, "_protected_km")]], K)
-    out[[paste0("pcnt_", h, "_wtw")]]       <- pct(out[[paste0(h, "_wtw_km")]],       K)
-  }
-
-  out
+  derive_erap_percentages(out)
 }
 
 # landscape_ids: landscape_id value(s) in the ERAPs table cfg$erap$erap_path

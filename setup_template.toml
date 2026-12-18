@@ -5,8 +5,9 @@ project_path = "Z:/CPP/Conservation_Profiles/example_project_folder/gisdata/Dark
 
 [landscape]
 # What the project is compared against (the left side of the profile).
-#   "ecoregion"          (default) the ecoregion most of the project falls in
+#   "ecoregion"          the ecoregion most of the project falls in
 #   "priority_landscape" the NCC priority landscape most of the project falls in
+#   Ignored when landscape_path (custom landscape) is set below.
 landscape_type = "ecoregion"
 
 # Optional, landscape_type = "ecoregion" only. Leave empty to use the default

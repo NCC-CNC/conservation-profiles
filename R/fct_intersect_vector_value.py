@@ -140,18 +140,21 @@ SCRATCH_GDB = arcpy.management.CreateFileGDB(_scratch_dir, "scratch.gdb")[0]
 arcpy.env.scratchWorkspace = SCRATCH_GDB
 
 
-# arcpy keeps the gdb open in its workspace cache, so release it before
-# deleting or the folder survives exit
-def _remove_scratch():
+# Deletes one run's scratch folder. The folder must always be given, so a
+# cleanup can never delete a different run's scratch. arcpy keeps the gdb open
+# in its workspace cache, so release it before deleting or the folder survives.
+def _remove_scratch(scratch_dir):
+    scratch_gdb = os.path.join(scratch_dir, "scratch.gdb")
     try:
-        arcpy.management.ClearWorkspaceCache()
-        arcpy.management.Delete(SCRATCH_GDB)
+        arcpy.management.ClearWorkspaceCache(scratch_gdb)
+        if arcpy.Exists(scratch_gdb):
+            arcpy.management.Delete(scratch_gdb)
     except Exception:
         pass
-    shutil.rmtree(_scratch_dir, ignore_errors=True)
+    shutil.rmtree(scratch_dir, ignore_errors=True)
 
 
-atexit.register(_remove_scratch)
+atexit.register(_remove_scratch, _scratch_dir)
 # ---- end conservation-profiles only ----------------------------------------------
 
 

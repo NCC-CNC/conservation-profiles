@@ -3,13 +3,14 @@
 Generates a Conservation Profile (an Excel workbook + a landscape-format PDF report) for a project boundary polygon: habitat cover, pressures (footprint), protection status, Where-to-Work (WTW) overlap, and species range/protection stats, all compared against a reference landscape.
 
 The reference landscape is one of:
-- **Default** — the ecoregion the majority of the project falls in (looked up automatically from `ERAP_ecoregions.gdb`).
-- **Forced ecoregion(s)** — one or more ecoregion IDs you specify directly (e.g. to combine two adjacent ecoregions into one comparison landscape).
-- **Custom landscape** — any polygon you provide (e.g. an IPCA boundary, a planning region) instead of an ecoregion. The ERAP-equivalent stats and species table are computed on the fly for that polygon instead of looked up.
+- **Ecoregion** (`landscape_type = "ecoregion"`) — the ERAP ecoregion the majority of the project falls in, looked up automatically.
+- **Forced ecoregion(s)** — one or more ecoregion IDs you specify directly with `force_ecoregion` (e.g. to combine two adjacent ecoregions into one comparison landscape).
+- **Priority landscape** (`landscape_type = "priority_landscape"`) — the NCC priority landscape the majority of the project falls in, or the one named in `force_priority_landscape`.
+- **Custom landscape** (`landscape_path`) — any polygon you provide (e.g. an IPCA boundary, a planning region). The ERAP-equivalent stats and species table are computed on the fly for that polygon instead of looked up, and `landscape_type` is ignored.
 
-Regardless of which reference landscape is used, the project's own real ecoregion/ecozone (`ECOREGION`, `REGION_NAM`, `ECOZONE`, `ZONE_NAME`, etc.) are always shown in the report — the reference landscape only changes what the project's stats are being *compared against*.
+Regardless of which reference landscape is used, the project's own ecoregion and ecozone are always shown in the report — the reference landscape only changes what the project's stats are being *compared against*.
 
-Note that custom landscapes take significantly longer to process. Up to 1 hr for large landscapes compared to 1-2 minutes for default or forced ecoregions.
+Note that custom landscapes take significantly longer to process. Up to 1 hr for large landscapes compared to 1-2 minutes for an ERAP ecoregion or priority landscape.
 
 ## Running in the shared workspace (GIS Data Workshop)
 
@@ -45,7 +46,7 @@ Fields you set per project (after copying the template to `setup.toml`):
 | Section | Field | Notes |
 |---|---|---|
 | `[project]` | `project_name`, `project_dir`, `project_path` | Your project's display name, output folder, and boundary polygon. |
-| `[landscape]` | `landscape_type` | What the project is compared against: `"ecoregion"` (default) or `"priority_landscape"`. Either way, the landscape most of the project falls in is used. |
+| `[landscape]` | `landscape_type` | What the project is compared against: `"ecoregion"` or `"priority_landscape"` (required). Either way, the landscape most of the project falls in is used. Ignored when `landscape_path` is set. |
 | `[landscape]` | `force_ecoregion` | Optional, ecoregions only — ecoregion number(s) to use instead, e.g. `[69, 71]`. Several are combined into one landscape. |
 | `[landscape]` | `force_priority_landscape` | Optional, priority landscapes only — one priority landscape name to use instead, e.g. `"BC - Interior"`. Never combined. |
 | `[landscape]` | `landscape_name`, `landscape_path` | Optional — a custom landscape polygon, used exactly as supplied. Overrides the options above. Leave `landscape_path` blank to use an ERAP landscape. |

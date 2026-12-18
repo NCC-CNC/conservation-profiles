@@ -21,11 +21,15 @@ load_arcpy_functions <- function(cfg) {
   reticulate::source_python(file.path(CODE_DIR, "R/fct_intersect_vector_value.py"), envir = globalenv())
   set_output_projection(cfg$habitat_raster$habitat_forest)
 
-  # Delete the scratch gdb when R exits. This has to be done from R: the .py
-  # file's own atexit hook never fires, because reticulate doesn't shut Python
-  # down when R exits.
+  # Delete this run's scratch folder when R exits, or when the pipeline is run
+  # again in the same session (re-sourcing this file replaces
+  # scratch_cleanup_env, and R then cleans up the old one). This has to be done
+  # from R: the .py file's own atexit hook never fires, because reticulate
+  # doesn't shut Python down when R exits. The folder path is fixed here, so a
+  # later run's scratch folder is never deleted by an earlier run's cleanup.
+  scratch_dir <- reticulate::py_eval("_scratch_dir")
   reg.finalizer(scratch_cleanup_env, function(e) {
-    try(reticulate::py_run_string("_remove_scratch()"), silent = TRUE)
+    try(reticulate::py_run_string(sprintf("_remove_scratch(r'%s')", scratch_dir)), silent = TRUE)
   }, onexit = TRUE)
   invisible(NULL)
 }

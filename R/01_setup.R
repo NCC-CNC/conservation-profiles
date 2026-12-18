@@ -44,18 +44,26 @@ setup <- function(toml_path = "setup.toml") {
   # Read-in toml and return configs
   cfg <- RcppTOML::parseTOML(toml_path)
 
-  # stop early if setup.toml is a copy of an older template, which has
-  # different sections and points at different data
-  if (!is.null(cfg$custom_landscape) || is.null(cfg$landscape))
-    stop(toml_path, " is from an older version of this pipeline. Copy setup_template.toml ",
-         "again and re-enter the [project] and [landscape] fields.")
+  # every [project] setting must be filled in
+  for (key in c("project_name", "project_dir", "project_path")) {
+    value <- cfg$project[[key]]
+    if (is.null(value) || !nzchar(value))
+      stop(key, " is missing or empty in ", toml_path,
+           ". Check that it's filled in under the [project] section header.")
+  }
 
-  # the ERAPs section matching landscape_type, e.g. [erap_ecoregion]
-  if (is.null(cfg$landscape$landscape_type)) cfg$landscape$landscape_type <- "ecoregion"
-  landscape_type <- cfg$landscape$landscape_type
-  if (!landscape_type %in% c("ecoregion", "priority_landscape"))
-    stop('landscape_type must be "ecoregion" or "priority_landscape", got: "', landscape_type, '"')
-  cfg$erap <- cfg[[paste0("erap_", landscape_type)]]
+  # the ERAPs section matching landscape_type, e.g. [erap_ecoregion].
+  # landscape_type is ignored for a custom landscape (landscape_path set).
+  is_custom <- !is.null(cfg$landscape$landscape_path) && nzchar(cfg$landscape$landscape_path)
+  if (!is_custom) {
+    landscape_type <- cfg$landscape$landscape_type
+    if (is.null(landscape_type) || !nzchar(landscape_type))
+      stop('landscape_type is missing or empty. Set it to "ecoregion" or "priority_landscape", ',
+           "or set landscape_path to use a custom landscape.")
+    if (!landscape_type %in% c("ecoregion", "priority_landscape"))
+      stop('landscape_type must be "ecoregion" or "priority_landscape", got: "', landscape_type, '"')
+    cfg$erap <- cfg[[paste0("erap_", landscape_type)]]
+  }
 
   # dissolve + reproject the project/custom boundaries into the scratch gdb
   cfg <- prepare_boundaries(cfg)

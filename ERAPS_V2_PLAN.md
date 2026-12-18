@@ -26,7 +26,7 @@ Update this file as work progresses: tick off tasks and add notes under the phas
 | 7 | Territories | The project side reports the % of the project in each territory. Test whether the landscape's territories also fit; if it's too messy, report the project side only. |
 | 8a | Landscape intactness | Match the ERAP report card: a four-segment donut, ERAPs' two headline sentences, and the Protected / Unprotected / Total table. The project side stays intact vs. modified within the project boundary. |
 | 8b | Protected area when combining ecoregions | Use land-only `protected_ha`. |
-| 9 | Comparison landscape | New `landscape_type = "ecoregion" \| "priority_landscape"` setting, default `"ecoregion"`. Priority landscapes are never combined. |
+| 9 | Comparison landscape | New `landscape_type = "ecoregion" \| "priority_landscape"` setting, required unless a custom `landscape_path` is set. Priority landscapes are never combined. |
 | 10 | French text | Use the ERAPs translations, including drafts. Collect any new strings from this repo, plus the ERAPs drafts, into one translation request. |
 
 ## Phase 0: Gather script
@@ -104,7 +104,7 @@ Notes:
   `landscape_id` is now a name, not a number.
 - [x] All areas are now ha; lengths stay km. `project_%_of_ecoregion` becomes `Project_area_ha / landscape_ha * 100`.
 - [x] Landscape selection:
-  - **Ecoregion (default):** the largest overlap with the project, or the list in `force_ecoregion`.
+  - **Ecoregion:** the largest overlap with the project, or the list in `force_ecoregion`.
   - **Priority landscape:** the largest overlap with the project, or the single name in `force_priority_landscape`. Stop with an error if there's no overlap, or if more than one name is given.
   - **Custom landscape polygon:** overrides both, as now.
 - [x] Ecoregion lookups use `ecoregions_ctef_v2_2_all_terrestrial`, which includes the Arctic. This covers both the comparison landscape and the header's list of overlapping ecoregions. If the largest-overlap ecoregion has no ERAP row (an Arctic ecoregion), stop with a message suggesting a custom landscape.
@@ -155,11 +155,11 @@ Notes:
 
 Custom landscapes (`R/fct_build_custom_erap_row.R`):
 
-- [ ] Intactness: the six percentages, using the same formulas as Phase 2. This needs an extra intersect of protected areas with the modified raster.
-- [ ] WTW % (ERAPs #18): % of the whole landscape, using the `Canada_wtw_2026` vector, which already has protected areas erased.
-- [ ] Peatlands as a fifth area habitat.
-- [ ] Rename shoreline to coastline, using CanCoast.
-- [ ] Set a habitat's protected and WTW % to 0 when its cover rounds to 0, as ERAPs does.
+- [x] Intactness: the six percentages, using the same formulas as Phase 2. This needs an extra intersect of protected areas with the modified raster.
+- [x] WTW % (ERAPs #18): % of the whole landscape, using the `Canada_wtw_2026` vector, which already has protected areas erased.
+- [x] Peatlands as a fifth area habitat.
+- [x] Rename shoreline to coastline, using CanCoast.
+- [x] Set a habitat's protected and WTW % to 0 when its cover rounds to 0, as ERAPs does.
 
 Project side:
 
@@ -168,9 +168,18 @@ Project side:
 
 Species (`R/04_build_species_tab.R`):
 
-- [ ] Use the `*_terrestrial` metadata columns, renamed to `Canada_*` as ERAPs does. The workbook is already deduplicated. Row counts can shrink between ERAPs runs.
-- [ ] The SAR source is now `NCC_SAR_AOH`; the "SAR" text match in the totals still catches it.
-- [ ] `species_intersect()` divides ha-per-cell values by 100 only for files matching `"ECCC"`. `NCC_SAR_AOH` files have the same units but won't match, the same bug ERAPs hit. Key the conversion on `NCC_SAR_AOH`, as ERAPs now does.
+- [x] Use the `*_terrestrial` metadata columns, renamed to `Canada_*` as ERAPs does. The workbook is already deduplicated. Row counts can shrink between ERAPs runs.
+- [x] The SAR source is now `NCC_SAR_AOH`; the "SAR" text match in the totals still catches it.
+- [x] `species_intersect()` divides ha-per-cell values by 100 only for files matching `"ECCC"`. `NCC_SAR_AOH` files have the same units but won't match, the same bug ERAPs hit. Key the conversion on `NCC_SAR_AOH`, as ERAPs now does.
+
+
+Notes:
+
+- The custom builder now outputs the same raw `_ha`/`_km` columns as the ERAPs table, and every percentage comes from `derive_erap_percentages()` in `R/fct_erap_percentages.R`. `combine_erap_rows()` uses the same function, so there is one copy of the ERAPs formulas. Checked against all 149 ecoregion rows: within 0.01 of ERAPs (rounding), except coastline protected at 0.07, as in Phase 2.
+- Custom protected/WTW geometry uses ERAPs' arcpy `intersect_vector_geoms()` instead of sf `st_intersection`, so the clip matches ERAPs exactly.
+- A custom landscape uses one polygon for every metric, coastline included. ERAPs uses a separate marine polygon for coastline.
+- The custom species table uses ERAPs' `extract_species_km2_bulk()` (chunked bands). The combined-ecoregion species table now caps `Pct_Canada_range_in_landscape` at 100, as ERAPs does.
+- [x] Ran 4 test configs end to end (Darkwoods and KFL; custom and automatic ecoregion and priority landscape). A custom landscape drawn to match an ERAP landscape gives the same values as the ERAPs table.
 
 ## Phase 4: Excel and template
 

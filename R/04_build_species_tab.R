@@ -26,34 +26,57 @@ build_species_stack <- function(species_dir) {
   r_stack
 }
 
-# Extracts total species-range area (km2) within boundary_sf from a species
-# raster stack, mirroring erap-deer-code's ecoregion/PA species extraction:
-# plain exact_extract 'sum' (no coverage_area weighting) -- these rasters
-# already encode km2-equivalent area per cell, unlike the ha/coverage-weighted
-# convention extract_raster_stack() uses for the project side.
-extract_species_km2 <- function(r_stack, boundary_sf, value_col) {
-  vals <- exactextractr::exact_extract(r_stack, boundary_sf, fun = "sum")
-  names(vals) <- sub("^sum\\.", "", names(vals))
-  df <- tidyr::pivot_longer(vals, cols = colnames(vals), names_to = "File", values_to = value_col)
-  df[[value_col]][grepl("ECCC", df$File)] <- df[[value_col]][grepl("ECCC", df$File)] / 100
+# NCC_SAR_AOH rasters store ha of range per 1 km cell rather than a 0/1
+# presence, so their extracted values are divided by 100 (as in ERAPs).
+SPECIES_HA_PER_CELL_PATTERN <- "NCC_SAR_AOH"
+
+# Species range area (km2) within each feature of boundary_sf, per
+# id_col value and species file -- copied from ERAPs
+# (erap-deer-code R/fct_build_species_tab.R). Plain exact_extract 'sum' (no
+# coverage_area weighting): each 1 km cell already represents 1 km2. Bands are
+# extracted in chunks to limit memory. Returns a long data.frame: id_col,
+# File, km2.
+extract_species_km2_bulk <- function(r_stack, boundary_sf, id_col, chunk_size = 100) {
+  n_bands <- terra::nlyr(r_stack)
+  chunk_starts <- seq(1, n_bands, by = chunk_size)
+
+  chunks <- lapply(chunk_starts, function(start) {
+    end <- min(start + chunk_size - 1, n_bands)
+    vals <- exactextractr::exact_extract(r_stack[[start:end]], boundary_sf, fun = "sum")
+    names(vals) <- sub("^sum\\.", "", names(vals))
+    vals[[id_col]] <- boundary_sf[[id_col]]
+    tidyr::pivot_longer(vals, cols = -dplyr::all_of(id_col), names_to = "File", values_to = "km2")
+  })
+  # boundary_sf can hold several rows per id, so sum per id and species
+  df <- dplyr::bind_rows(chunks) |>
+    dplyr::group_by(dplyr::across(dplyr::all_of(id_col)), File) |>
+    dplyr::summarise(km2 = sum(km2), .groups = "drop")
+
+  is_ha <- grepl(SPECIES_HA_PER_CELL_PATTERN, df$File)
+  df$km2[is_ha] <- df$km2[is_ha] / 100
   df
 }
 
 # Loads Canada-wide species metadata from an Excel workbook (one sheet per
-# source), mirroring the metadata-prep block in erap-deer-code's
-# 5c_species_extractions.R. Needed only for custom landscapes -- the
-# ecoregion-CSV path already has these Canada_ columns baked in.
+# source), as in ERAPs (erap-deer-code R/fct_build_species_tab.R). "Canada
+# range" is each species' terrestrial range (the _terrestrial columns), to
+# match the ERAPs species tables. Needed only for custom landscapes -- the
+# ERAPs species tables already include these Canada_ columns.
 load_species_meta <- function(species_metadata_path) {
   sheets <- readxl::excel_sheets(species_metadata_path)
   meta <- do.call(rbind, lapply(sheets, function(sheet) {
     readxl::read_excel(species_metadata_path, sheet) |>
-      dplyr::select(Source, File, Theme, Sci_Name, Common_Name, Threat, Total_Km2, Protected_Km2, Pct_Protected, Goal)
+      dplyr::select(
+        "Source", "File", "Theme", "Sci_Name", "Common_Name", "Threat",
+        "Total_Km2_terrestrial", "Protected_Km2_terrestrial",
+        "Pct_Protected_terrestrial", "Goal_terrestrial"
+      )
   }))
 
-  names(meta)[names(meta) == "Total_Km2"]     <- "Canada_Total_km2"
-  names(meta)[names(meta) == "Protected_Km2"] <- "Canada_Protected_km2"
-  names(meta)[names(meta) == "Pct_Protected"] <- "Canada_Pct_Protected"
-  names(meta)[names(meta) == "Goal"]          <- "Canada_Pct_Goal"
+  names(meta)[names(meta) == "Total_Km2_terrestrial"]     <- "Canada_Total_km2"
+  names(meta)[names(meta) == "Protected_Km2_terrestrial"] <- "Canada_Protected_km2"
+  names(meta)[names(meta) == "Pct_Protected_terrestrial"] <- "Canada_Pct_Protected"
+  names(meta)[names(meta) == "Goal_terrestrial"]          <- "Canada_Pct_Goal"
 
   meta$Canada_Pct_Goal           <- meta$Canada_Pct_Goal * 100
   meta$Canada_km2_Goal           <- meta$Canada_Total_km2 * (meta$Canada_Pct_Goal / 100)
@@ -62,27 +85,26 @@ load_species_meta <- function(species_metadata_path) {
   meta
 }
 
-# Custom-landscape equivalent of one iteration of erap-deer-code's
-# 5c_species_extractions.R ecoregion loop: extracts total + protected species
-# range within the landscape, joins Canada-wide metadata, and computes the
-# landscape protection goal/gap -- using Landscape_*/Pct_Canada_range_in_landscape
-# column names so it slots into build_species_tab()/summarise_species_tab()
-# identically to the ecoregion-CSV path. Takes a pre-built r_stack (see
-# build_species_stack()) so build_species_tab() only loads the species raster
-# stack once per pipeline run, not once per boundary.
+# Species table for a custom landscape, calculated as ERAPs does for each
+# ERAP landscape (erap-deer-code R/07_species.R): species range within the
+# landscape and within its protected areas, joined to Canada-wide metadata,
+# with the landscape protection goal and gap. Same columns as the ERAPs
+# species tables, so build_species_tab() treats both the same way.
 build_landscape_species_tab <- function(r_stack, custom_landscape, geoms, species_metadata_path) {
 
   print("building landscape species table")
 
-  df_total <- extract_species_km2(r_stack, geoms$landscape_sf, "Landscape_Total_km2")
+  df_total <- extract_species_km2_bulk(r_stack, geoms$landscape_sf, "landscape_id") |>
+    dplyr::rename(Landscape_Total_km2 = km2)
 
   df_protected <- if (nrow(geoms$protected_in_landscape_sf) > 0) {
-    extract_species_km2(r_stack, geoms$protected_in_landscape_sf, "Landscape_Protected_km2")
+    extract_species_km2_bulk(r_stack, geoms$protected_in_landscape_sf, "landscape_id") |>
+      dplyr::rename(Landscape_Protected_km2 = km2)
   } else {
-    dplyr::mutate(df_total, Landscape_Protected_km2 = 0) |> dplyr::select(File, Landscape_Protected_km2)
+    dplyr::mutate(df_total, Landscape_Protected_km2 = 0) |> dplyr::select(landscape_id, File, Landscape_Protected_km2)
   }
 
-  df <- dplyr::left_join(df_total, df_protected, by = "File") |>
+  df <- dplyr::left_join(df_total, df_protected, by = c("landscape_id", "File")) |>
     dplyr::filter(Landscape_Total_km2 > 0) |>
     tidyr::replace_na(list(Landscape_Protected_km2 = 0))
 
@@ -99,8 +121,6 @@ build_landscape_species_tab <- function(r_stack, custom_landscape, geoms, specie
 
 species_intersect <- function(r_stack, project_path) {
 
-  # currently uses prepped 1km grids but should eventually switch to extracting ECCC from .gdb
-
   # load project — dissolve to single feature so multi-polygon boundaries don't duplicate extraction rows
   project_sf <- read_feature(project_path) |>
     sf::st_union() |>
@@ -116,8 +136,9 @@ species_intersect <- function(r_stack, project_path) {
   # filter for species that intersect project
   sp_df <- sp_df[sp_df$Project_ha > 0,]
 
-  # Note ECCC values are ha of range in the 1km cell. Need to divide by 100
-  sp_df$Project_ha[grepl("ECCC", sp_df$File)] <- sp_df$Project_ha[grepl("ECCC", sp_df$File)] / 100
+  # see SPECIES_HA_PER_CELL_PATTERN
+  is_ha <- grepl(SPECIES_HA_PER_CELL_PATTERN, sp_df$File)
+  sp_df$Project_ha[is_ha] <- sp_df$Project_ha[is_ha] / 100
 
   # add source theme
   sp_df$Source <-
@@ -176,7 +197,7 @@ build_species_tab <- function(species_dir, project_path, landscape_species_path 
         dplyr::mutate(
           Landscape_Goal_km2            = Landscape_Total_km2 * (Canada_Pct_Goal / 100),
           Landscape_Protection_Gap_km2  = pmax(Landscape_Goal_km2 - Landscape_Protected_km2, 0),
-          Pct_Canada_range_in_landscape = Landscape_Total_km2 / Canada_Total_km2 * 100
+          Pct_Canada_range_in_landscape = pmin(Landscape_Total_km2 / Canada_Total_km2 * 100, 100)
         )
     }
   }
